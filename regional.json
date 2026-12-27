@@ -1,0 +1,82 @@
+[
+  {
+    "id": "TVOKids.ca@SD",
+    "name": "TVOkids",
+    "region": "ca",
+    "group": "Kids",
+    "host": "fastly.live.brightcove.com",
+    "pin": "bc9489b7c61a24c143c656598da2f9e375f581be7a71a77e3d0e8e8b61469991",
+    "evidence": "https://www.tvokids.com/live/stream",
+    "enabled": true
+  },
+  {
+    "id": "CBeebies.uk@SD",
+    "name": "CBeebies",
+    "region": "uk",
+    "group": "Kids",
+    "host": "vs-hls-pushb-uk-live.akamaized.net",
+    "pin": "67f4863b2b8b8a006fc8d62d4e31e55fa23ac2b9abbea2c4b0e4266b65eb29cb",
+    "evidence": "https://www.bbc.co.uk/tv/cbeebies",
+    "enabled": true
+  },
+  {
+    "id": "CBBC.uk@SD",
+    "name": "CBBC",
+    "region": "uk",
+    "group": "Kids",
+    "host": "vs-hls-pushb-uk-live.akamaized.net",
+    "pin": "c69496de6f1c384962d23cbdf0bf84300d38866039050124db66e535a1ba1eed",
+    "evidence": "https://www.bbc.co.uk/tv/cbbc",
+    "enabled": true
+  },
+  {
+    "id": "BBCOne.uk@London",
+    "name": "BBC One London",
+    "region": "uk",
+    "group": "General",
+    "host": "vs-hls-push-uk-live.akamaized.net",
+    "pin": "65a26791b34d2db7f4379dbc090563c6820486e9d5f01e9fdb50f8f3c9ca08e6",
+    "evidence": "https://www.bbc.co.uk/tv/bbcone",
+    "enabled": true
+  },
+  {
+    "id": "BBCTwo.uk@HD",
+    "name": "BBC Two",
+    "region": "uk",
+    "group": "General",
+    "host": "vs-hls-push-uk-live.akamaized.net",
+    "pin": "3617e305ac78d87d7f6785789ce3a17a8167f96651fe91ff779219e1c299f706",
+    "evidence": "https://www.bbc.co.uk/tv/bbctwo",
+    "enabled": true
+  },
+  {
+    "id": "BBCThree.uk@SD",
+    "name": "BBC Three",
+    "region": "uk",
+    "group": "General",
+    "host": "vs-hls-pushb-uk-live.akamaized.net",
+    "pin": "aa8cc3a1351bd11abf3d48afc65420c769118e6fe8579b7873fbc57d0a02a1e2",
+    "evidence": "https://www.bbc.co.uk/tv/bbcthree",
+    "enabled": true
+  },
+  {
+    "id": "BBCFour.uk@UK",
+    "name": "BBC Four",
+    "region": "uk",
+    "group": "General",
+    "host": "vs-hls-pushb-uk-live.akamaized.net",
+    "pin": "54fc843e2430316618956cd2a0f61aaadfe3c761109479e2153cfbd803c5e31d",
+    "evidence": "https://www.bbc.co.uk/tv/bbcfour",
+    "enabled": true
+  },
+  {
+    "id": "BBCEarth.uk@US",
+    "name": "BBC Earth • US FAST",
+    "region": "us",
+    "group": "Nature",
+    "host": "amg00793-amg00793c6-firetv-us-4067.playouts.now.amagi.tv",
+    "pin": "7d4955049a03efd994b333a26e1b75c7534cf7a0b138156f4ef165f0527ba602",
+    "evidence": "https://www.bbcstudiospressroom.com/press/bbc-studios-launches-new-bbc-earth-fast-channel-ahead-of-earth-day/",
+    "enabled": true
+  }
+]

@@ -1,89 +1,60 @@
-# IPTV [![update](https://github.com/iptv-org/iptv/actions/workflows/update.yml/badge.svg)](https://github.com/iptv-org/iptv/actions/workflows/update.yml)
+# Small Screen
 
-<!-- @auto-generated locales:start -->
+For Apple TV use **index.m3u** and **guide.xml** after publishing. The combined playlist includes all the public channels below, including general programming and solar replays. It is unsuitable for an unsupervised kids profile. For smaller lists, start with **together.m3u** for Savoir média. Add **bc.m3u** separately in British Columbia. Both use **guide.xml**. Keep the BC channel in a general profile because it carries drama outside the Knowledge Kids block. Each programme in guide.xml is an airing. Adding the guide alone does not add any streams.
 
-**English** • [Español](docs/es/readme.md)
+## BBC playlist for Apple TV
 
-<!-- @auto-generated locales:end -->
+After deployment, add the printed **/bbc.m3u** URL in Plozz under Live TV → TV Sources → IPTV provider → Playlist. Use a general profile. This mixed playlist includes UK children’s and general channels and the US ad-supported BBC Earth feed. Regional restrictions and licence requirements still apply. The EPG field is optional for this list. Only the channel IDs appear in guide.xml.
 
-Collection of publicly available IPTV (Internet Protocol television) channels from all over the world.
+The hosted build compares each public BBC address with its saved fingerprint, original host, catalogue channel and feed, and expected labels. It never contacts BBC media servers. An HTTP 403 from another location cannot suppress a channel. The player connects directly to the broadcaster. The build has no proxy, credentials or location override. No playback was verified. Edit the enabled flags in channels.json for the hosted playlist.
 
-## Table of contents
+## Publish from a personal computer
 
-- 🚀 [How to use?](#how-to-use)
-- 📺 [Playlists](#playlists)
-- 🗓 [EPG](#epg)
-- 🗄 [Database](#database)
-- 👨‍💻 [API](#api)
-- 📚 [Resources](#resources)
-- 💬 [Discussions](#discussions)
-- ❓ [FAQ](#faq)
-- 🛠 [Contribution](#contribution)
-- ⚖ [Legal](#legal)
-- © [License](#license)
+Use Python 3.11 or later with current time zones and GitHub CLI. With the personal CLI already signed in, run `python3 ~/Downloads/small-screen-tv.zip --publish` on the downloaded ZIP. The archive extracts to a temporary directory for the duration of the run. Use --verify instead to run offline tests only.
 
-## How to use?
+Alternatively, use the unpacked project. Unpack the project and open a terminal in the folder containing deploy.py. With your personal markedmondson account, run
 
-Simply paste the link to one of the playlists into [any video player](https://github.com/iptv-org/awesome-iptv/discussions/categories/players) that supports live streaming and press _Open_.
-
-![VLC Network Panel](docs/en/assets/preview.png)
-
-## Playlists
-
-The main playlist containing all channels available in the repository can be found at:
-
-<!-- @auto-generated playlists/main/index:start -->
-
-```
-https://iptv-org.github.io/iptv/index.m3u
+```sh
+gh auth login --hostname github.com --web --scopes workflow
+python3 deploy.py --publish
 ```
 
-<!-- @auto-generated playlists/main/index:end -->
+Skip login if already signed in with repo and workflow permission. This publishes a **public** fork named small-screen-tv under the personal account and sets up free Pages and standard GitHub Actions. It creates a fresh tracked tree on top of the upstream commit, keeping the original history. The deployed site contains only the generated files in site/. Never add credentials, private streams, accounts or personal information. The script checks the account, runs tests, builds locally, creates the fork with gh, limits the fork to GitHub-owned actions, dispatches the workflow and checks HTTPS output. If a partially completed launch needs another attempt, inspect the new fork first, then use python3 deploy.py --resume with the identical source. Never use --resume for unrelated existing repositories. It will stop on divergent commits. Do not sync master with the original catalogue, which would reintroduce unrelated workflow files and thousands of channels.
 
-Links to other playlists can be found on the [Playlists](docs/en/playlists.md) page.
+After successful deployment, copy the HTTPS links printed at the end. In Plozz open Live TV → TV Sources, add an M3U URL ending in /index.m3u, and set the XMLTV guide to /guide.xml on the same site. Disable the old large source first. Import the combined list or the separate lists to avoid duplicates. See [Plozz Live TV](https://plozz.app/live-tv/). Local examples in site/ are a dated snapshot. MP4 replay support needs testing on the actual player.
 
-## EPG
+## Selection
 
-[Electronic Program Guide](https://en.wikipedia.org/wiki/Electronic_program_guide) for most of the channels can be downloaded using utilities published in the [iptv-org/epg](https://github.com/iptv-org/epg) repository.
+| Playlist | Contents | Viewing notes |
+| --- | --- | --- |
+| bbc.m3u | CBeebies, CBBC, BBC One London, BBC Two, BBC Three, BBC Four, BBC Earth US | Regional playback test. Use only where authorised. |
+| bc.m3u | [Knowledge Network](https://www.knowledge.ca/live) | 720p live for BC residents. Includes Knowledge Kids and programmes for adults. |
+| together.m3u | [Savoir média](https://horaire.savoir.media/) | Québec science, society, arts and history. Preview mature subjects and choose episodes together. Listed at 360p. |
+| family.m3u | [NASA/SDO](https://sdo.gsfc.nasa.gov/gallery/copyright/) | Two silent daily solar replays, sunspots and corona. These are short movies without scheduled airtimes. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. |
 
-## Database
+## Private local playlists
 
-All channel data is taken from the [iptv-org/database](https://github.com/iptv-org/database) repository. If you find any errors please open a new [issue](https://github.com/iptv-org/database/issues) there.
+The watch page links to the official players. These are independent of the Plozz streams. [TVOkids](https://www.tvokids.com/live/stream) has a signed public playback address. A private local export keeps that address out of Git, Actions logs and Pages. Run this in the unpacked folder on a computer in Canada.
 
-## API
+```sh
+python3 regional.py ca
+```
 
-The API documentation can be found in the [iptv-org/api](https://github.com/iptv-org/api) repository.
+Use private/ca.m3u with a player that supports local files. Keep it private. If the signed address changes the export stops for review. [Plozz on iPhone or iPad](https://docs.plozz.app/live-tv/) accepts a file, which stays on that device. Apple TV needs a hosted URL. The [free TVOkids Apple TV app](https://apps.apple.com/ca/app/tvokids-smart-tv/id1589482498) is a separate option.
 
-## Resources
+The optional uk and us commands perform stricter playback checks for local copies. They have no effect on bbc.m3u. The region argument selects a list and leaves your connection unchanged. Use only where the provider permits access and third-party playback. The cloud checks returned HTTP 403 for the BBC feeds.
 
-Links to other useful IPTV-related resources can be found in the [iptv-org/awesome-iptv](https://github.com/iptv-org/awesome-iptv) repository.
+* **uk** selects the UK BBC channels for eligible UK viewers with a TV licence. CBeebies and CBBC are grouped under Kids. BBC One London, Two, Three and Four are general viewing and can contain news and mature content. Keep this whole list away from unsupervised profiles.
+* **us** selects the free, ad-supported BBC Earth US service. This is separate from the Canadian subscription channel. See [BBC Studios](https://www.bbcstudiospressroom.com/press/bbc-studios-launches-new-bbc-earth-fast-channel-ahead-of-earth-day/).
 
-## Discussions
+Use python3 regional.py followed by the applicable region code. Each list requires all enabled station manifests to pass locally. A denial leaves the previous private file untouched. Disable individual stations in regional.json if needed. Exact source fingerprints prevent automated switching to a mirror. Private exports contain no location overrides or provider credentials supplied by a user. They never enter the site folder. The service may expire or withdraw URLs at any time.
 
-If you have a question or idea, welcome to the [Discussions](https://github.com/orgs/iptv-org/discussions).
+## Refresh and curate
 
-## FAQ
+Edit channels.json on master. Toggle enabled or remove an entry. Keep at least one. Every change to that file runs the workflow, as does Actions → Refresh listings → Run workflow. The regular refresh runs daily at 10:17 UTC. After [60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) GitHub can disable scheduled runs. Re-enable the workflow if needed.
 
-The answers to the most popular questions can be found on the [FAQ](docs/en/faq.md) page.
+Use python3 -m unittest and python3 build.py for local verification. Each live entry must match an exact channel, feed, and URL from the [iptv-org API](https://github.com/iptv-org/api). The build checks [blocked channel IDs](https://iptv-org.github.io/api/blocklist.json) across all feeds, then verifies stream labels. Only individually pinned regional sources can carry the Geo-blocked label. A BC-only access denial on the runner keeps the exact BC link previously checked. Missing or malformed blocklist data also stops the build. A missing geo-block label does not establish Canadian viewing rights. A DMCA tag triggers a warning on a reviewed broadcaster entry. Unsuitable-content flags remain blocked. No new source is discovered or added from a removal notice. An upstream removal will still prevent the exact catalogue match. Disable withdrawn stations and rerun to remove them from the published site. The selected sources are deliberately pinned. A URL change, unexpected flag, broken schedule or failed required playback check stops the entire publication and leaves the last successful Pages deployment up. A stale guide will eventually run out of listings. Review the broadcaster, usage terms, suitability and region yourself before editing the URL. New hosts and new family content require an explicit build.py review. The cap is 50. Never automatically import a new upstream entry.
 
-## Contribution
+The XMLTV file uses only titles and times from the [Savoir schedule](https://horaire.savoir.media/) and [Knowledge Network](https://www.knowledge.ca/live). About three days per station are normalized to UTC. The last slot is omitted when there is no following start time. Knowledge Kids appears as one programming block. The checks test manifest structure and file headers only. Actual decoding and geographic access need a device in Canada.
 
-Please make sure to read the [Contributing Guide](CONTRIBUTING.md) before sending an issue or making a pull request.
-
-And thank you to everyone who has already contributed!
-
-### Backers
-
-<a href="https://opencollective.com/iptv-org"><img src="https://opencollective.com/iptv-org/backers.svg?width=890" /></a>
-
-### Contributors
-
-<a href="https://github.com/iptv-org/iptv/graphs/contributors"><img src="https://opencollective.com/iptv-org/contributors.svg?width=890" /></a>
-
-## Legal
-
-No video files are stored in this repository. The repository simply contains user-submitted links to publicly available video stream URLs, which to the best of our knowledge have been intentionally made publicly by the copyright holders. If any links in these playlists infringe on your rights as a copyright holder, they may be removed by opening an [issue](https://github.com/iptv-org/iptv/issues/new?template=6_copyright-claim.yml). However, note that we have **no control** over the destination of the link, and just removing the link from the playlist will not remove its contents from the web. Note that linking does not directly infringe copyright because no copy is made on the site providing the link, and thus this is **not** a valid reason to send a DMCA notice to GitHub. To remove this content from the web, you should contact the web host that's actually hosting the content (**not** GitHub, nor the maintainers of this repository).
-
-## License
-
-[![CC0](https://mirrors.creativecommons.org/presskit/buttons/88x31/svg/cc-zero.svg)](LICENSE)
+Derived from [iptv-org/iptv](https://github.com/iptv-org/iptv) under the included Unlicense. [Free-TV](https://github.com/Free-TV/IPTV) inspired one stream per feed. Third-party programming remains with its rights holders.

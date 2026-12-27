@@ -1,0 +1,90 @@
+[
+  {
+    "group": "family",
+    "id": "SDO.sunspots",
+    "name": "NASA SDO • Sunspots (daily replay)",
+    "url": "https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_HMII.mp4",
+    "evidence": "https://sdo.gsfc.nasa.gov/gallery/copyright/",
+    "enabled": true
+  },
+  {
+    "group": "family",
+    "id": "SDO.corona",
+    "name": "NASA SDO • Solar corona (daily replay)",
+    "url": "https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_0171.mp4",
+    "evidence": "https://sdo.gsfc.nasa.gov/gallery/copyright/",
+    "enabled": true
+  },
+  {
+    "group": "together",
+    "id": "Savoirmedia.ca@CFTUDT",
+    "name": "Savoir média • Québec (FR)",
+    "url": "https://hls.savoir.media/live/stream.m3u8",
+    "evidence": "https://savoir.media/",
+    "enabled": true
+  },
+  {
+    "group": "bc",
+    "id": "KnowledgeNetwork.ca@SD",
+    "name": "Knowledge Network • BC",
+    "url": "https://d1wal6k3d7ssin.cloudfront.net/out/v1/ea91db0906c847a4931b46a9ec36e77b/index.m3u8",
+    "evidence": "https://www.knowledge.ca/live",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "CBeebies.uk@SD",
+    "name": "CBeebies",
+    "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:cbeebies_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/cbeebies",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "CBBC.uk@SD",
+    "name": "CBBC",
+    "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:cbbc_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/cbbc",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "BBCOne.uk@London",
+    "name": "BBC One London",
+    "url": "https://vs-hls-push-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_one_london/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/bbcone",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "BBCTwo.uk@HD",
+    "name": "BBC Two",
+    "url": "https://vs-hls-push-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_two_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/bbctwo",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "BBCThree.uk@SD",
+    "name": "BBC Three",
+    "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_three_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/bbcthree",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "BBCFour.uk@UK",
+    "name": "BBC Four",
+    "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_four_hd/mobile_wifi_main_hd_abr_v2.m3u8",
+    "evidence": "https://www.bbc.co.uk/tv/bbcfour",
+    "enabled": true
+  },
+  {
+    "group": "bbc",
+    "id": "BBCEarth.uk@US",
+    "name": "BBC Earth • US FAST",
+    "url": "https://amg00793-amg00793c6-firetv-us-4067.playouts.now.amagi.tv/playlist.m3u8",
+    "evidence": "https://www.bbcstudiospressroom.com/press/bbc-studios-launches-new-bbc-earth-fast-channel-ahead-of-earth-day/",
+    "enabled": true
+  }
+]
