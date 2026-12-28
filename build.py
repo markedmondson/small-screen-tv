@@ -26,8 +26,17 @@ CBC_PAGE = "https://gem.cbc.ca/channel/cbc-tv-british-columbia"
 CBC_URL = "https://cbcrclinear-tor2.akamaized.net/hls/live/20000041/CBCRCLINEAR_TOR_PTV/master_3000.m3u8"
 CBC_OLD_URL = "https://cbcrclinear-tor.akamaized.net/hls/live/2042768/CBCRCLINEAR_TOR_14/master5.m3u8"
 BC_STREAMS = {KN: KN_URL, CBC: CBC_URL}
-GROUPS = {"bbc":"BBC", "bc":"British Columbia • Watch together", "family":"Science • replay", "together":"Watch together"}
-HOSTS = {"sdo.gsfc.nasa.gov", "hls.savoir.media", *(url.split("/")[2] for url in BC_STREAMS.values())}
+CBC_KIDS = "CBCKids.ca@SD"
+LEGO = "LegoChannel.us@SD"
+PBS_KIDS = "PBSKidsPacific.us@SD"
+KIDS_STREAMS = {
+    CBC_KIDS: "https://amagi-streams.akamaized.net/hls/live/2120483/cbckids/master.m3u8",
+    LEGO: "https://dh18i7whff86v.cloudfront.net/index.m3u8",
+    PBS_KIDS: "https://livestream.pbskids.org/out/v1/11f2e6b73eaa4887b3746cb863960e79/pst.m3u8",
+}
+GROUPS = ("bbc", "kids", "bc", "together", "family")
+LOGO_HOSTS = {"raw.githubusercontent.com", "upload.wikimedia.org", "images.gem.cbc.ca",
+              "tvpnlogopus.samsungcloud.tv", "sdo.gsfc.nasa.gov"}
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 
 def require(ok, reason):
@@ -72,12 +81,17 @@ BBC_SERVICES = {
 BBC_EARTH = "BBCEarth.uk@US"
 ROKU_EARTH = "41a03e0853d45c06bdfdedc5d26b78d8"
 ROKU_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Roku/all.xml.gz"
+SAMSUNG_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz"
+KCTS_KIDS = "cd649b6f-1df9-4498-8023-07eb2362e9a2"
+SEATTLE = ZoneInfo("America/Los_Angeles")
 
 def group_label(row):
-    if row["group"]!="bbc":
-        return GROUPS[row["group"]]
-    pin=BBC_PINS[row["id"]]
-    return "BBC • "+pin["group"]+" • "+pin["region"].upper()
+    if row["group"] == "kids":
+        return "Kids"
+    if row["group"] == "bbc":
+        label = BBC_PINS[row["id"]]["group"]
+        return "Discovery" if label == "Nature" else label
+    return "General" if row["id"] == CBC else "Discovery"
 
 def check_bbc(row, catalogue):
     # These are URLs for the viewer's player. A remote runner cannot establish local availability.
@@ -101,14 +115,15 @@ def check(row, catalogue):
             and '"' not in row["name"], key)
     if row["group"]=="bbc":
         return check_bbc(row,catalogue)
-    require(re.fullmatch(r'https://[a-z0-9.-]+/[a-zA-Z0-9_./-]+', url)
-            and url.split("/")[2] in HOSTS and ".." not in url, key)
+    require(re.fullmatch(r'https://[a-z0-9.-]+/[a-zA-Z0-9_./-]+', url) and ".." not in url, key)
     if row["group"] == "family":
         require(re.fullmatch(r'https://sdo\.gsfc\.nasa\.gov/assets/img/latest/mpeg/latest_1024_(HMII|0171)\.mp4',url),key)
         require(fetch(url,64,True)[4:8] == b"ftyp",key)
     else:
         if key in BC_STREAMS:
             require(row["group"]=="bc" and url==BC_STREAMS[key],key)
+        elif key in KIDS_STREAMS:
+            require(row["group"] == "kids" and url == KIDS_STREAMS[key], key)
         else:
             require(row["group"]=="together" and key==SAV and url.startswith("https://hls.savoir.media/"),key)
         catalogue_urls = {url}
@@ -116,17 +131,24 @@ def check(row, catalogue):
             require(row["evidence"] == CBC_PAGE, key)
             # The catalogue still identifies CBUT with its retired address. Never play that URL.
             catalogue_urls.add(CBC_OLD_URL)
-        approved_labels = ["Geo-blocked"] if key in BC_STREAMS else []
-        require(any(s["channel"] == key.split("@")[0] and s["feed"] == key.split("@")[1]
+        regional = key in BC_STREAMS or key == CBC_KIDS
+        approved_labels = ["Geo-blocked"] if regional else []
+        channel, feed = key.split("@")
+        def matches_station(s):
+            # iptv-org currently lists the dedicated CBC Kids stream without either ID.
+            if key == CBC_KIDS and s["channel"] is None and s["feed"] is None:
+                return s.get("title") == "CBC Kids Channel"
+            return s["channel"] == channel and s["feed"] == feed
+        require(any(matches_station(s)
                     and s["url"] in catalogue_urls and s.get("labels") == approved_labels
                     and not any(s.get(k) for k in ("referrer","user_agent"))
                     for s in catalogue), "Pinned stream changed or flagged: "+key)
         try:
             hls(url, key)
         except http.HTTPError as exc:
-            if key not in BC_STREAMS or exc.code not in (403,451):
+            if not regional or exc.code not in (403,451):
                 raise
-            print(f"{key} requires a BC playback check. Retaining the exact approved BC link.")
+            print(f"{key} requires a regional playback check. Retaining the approved link.")
 
 def hls(url,key):
     manifest = fetch(url).decode("utf-8-sig")
@@ -242,30 +264,65 @@ def bbc_day(service, day):
             f"Missing or stale BBC schedule for {service} on {day}")
     return shows
 
-def earth_listings(data):
+def pbs_day(day):
+    body = json.dumps({"date": day.isoformat(), "timezone": SEATTLE.key, "id": KCTS_KIDS})
+    request = http.Request("https://pbsapi.outpost.pub/station/schedule", data=body.encode(),
+                           headers={"Content-Type": "application/json"})
+    schedule = json.loads(fetch(request, 1500000))["schedule"]
+    require(schedule["id"] == KCTS_KIDS and schedule["shortName"] == "KCTSDT2"
+            and schedule["date"] == day.isoformat(), f"Wrong PBS Kids Pacific schedule for {day}")
+    shows = []
+    for item in schedule["items"]:
+        start = dt.datetime.fromisoformat(item["startAt"])
+        stop = dt.datetime.fromisoformat(item["endAt"])
+        title = item["showTitle"].strip()
+        subtitle = (item.get("title") or "").strip()
+        require(title and start.tzinfo and stop.tzinfo and start < stop
+                and (not shows or shows[-1].stop == start), "Invalid PBS Kids broadcast")
+        shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title,
+                               subtitle if subtitle != title else ""))
+    require(shows and shows[0].start == dt.datetime.combine(day, dt.time(), SEATTLE)
+            and shows[-1].stop == dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), SEATTLE),
+            f"Incomplete PBS Kids Pacific schedule for {day}")
+    return shows
+
+def platform_listings(data, channel, name):
     with gzip.GzipFile(fileobj=io.BytesIO(data)) as archive:
         xml = archive.read(64000001)
-    require(len(xml) <= 64000000 and b"<!ENTITY" not in xml, "Invalid Roku guide")
+    require(len(xml) <= 64000000 and b"<!ENTITY" not in xml, "Invalid XMLTV source")
     names = []
     shows = []
     for _, item in ET.iterparse(io.BytesIO(xml)):
-        if item.tag == "channel" and item.get("id") == ROKU_EARTH:
+        if item.tag == "channel" and item.get("id") == channel:
             names.append(item.findtext("display-name"))
-        if item.tag == "programme" and item.get("channel") == ROKU_EARTH:
+        if item.tag == "programme" and item.get("channel") == channel:
             start = dt.datetime.strptime(item.get("start"), "%Y%m%d%H%M%S %z")
             stop = dt.datetime.strptime(item.get("stop"), "%Y%m%d%H%M%S %z")
             title = item.findtext("title", "").strip()
             number = item.findtext("episode-num[@system='onscreen']", "").strip()
-            require(title and title != "BBC Earth" and start < stop, "Invalid BBC Earth programme")
+            require(title and start < stop, f"Invalid {name} programme")
             shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title, episode=number))
         if item.tag in ("channel", "programme"):
             item.clear()
-    require(names == ["BBC Earth"], "Missing or unexpected BBC Earth US feed")
-    return shows
+    require(names == [name], f"Missing or unexpected {name} feed")
+    return sorted(set(shows))
+
+def lego_listings(now):
+    # Samsung provides only a short rolling window and sometimes fills it with station names.
+    try:
+        shows = platform_listings(fetch(SAMSUNG_GUIDE, 4000000), "USBA2300001S8", "The LEGO Channel")
+        shows = [p for p in shows if p.stop > now and p.title not in
+                 {"LEGO Channel", "The LEGO Channel", "To Be Announced", "TBA"}]
+        require(all(a.stop <= b.start for a, b in zip(shows, shows[1:])), "Overlapping LEGO schedule")
+        return shows
+    except (OSError, EOFError, ValueError, ET.ParseError) as exc:
+        print(f"LEGO listings unavailable ({type(exc).__name__}). Keeping the channel without listings.")
+        return []
 
 def bbc_listings(station, now):
     if station == BBC_EARTH:
-        shows = sorted(set(earth_listings(fetch(ROKU_GUIDE, 8000000))))
+        shows = platform_listings(fetch(ROKU_GUIDE, 8000000), ROKU_EARTH, "BBC Earth")
+        require(all(p.title != "BBC Earth" for p in shows), "Invalid BBC Earth programme")
     else:
         service = BBC_SERVICES[station]
         shows = broadcast_days(now, LONDON, lambda day: bbc_day(service, day))
@@ -281,18 +338,38 @@ def guide_header():
     require(re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9_-]+)*",base), "Invalid Pages URL")
     return f'#EXTM3U x-tvg-url="{base}/guide.xml"'
 
-def index_text(folder):
-    parts = [guide_header()+"\n"]
-    for group in ("bbc","bc","together","family"):
-        file=folder/(group+".m3u")
-        if file.is_file():
-            parts.append(file.read_text(encoding="utf-8").split("\n",1)[1])
-    return "".join(parts)
+def playlists(rows):
+    combined = [r for group in GROUPS for r in rows if r["group"] == group]
+    outputs = {"index": combined}
+    for group in GROUPS:
+        if group == "kids":
+            members = [r for r in combined if group_label(r) == "Kids"]
+        else:
+            members = [r for r in combined if r["group"] == group]
+        if members:
+            outputs[group] = members
+    return outputs
+
+def playlist_text(name, rows):
+    lines = [guide_header() if name in ("index", "bbc", "bc", "kids") else "#EXTM3U"]
+    for row in rows:
+        logo = row.get("logo")
+        if logo:
+            require(re.fullmatch(r"https://[a-z0-9.-]+/[a-zA-Z0-9_./%()-]+\.(?:png|jpg)", logo)
+                    and logo.split("/")[2] in LOGO_HOSTS and ".." not in logo,
+                    "Unexpected logo for " + row["id"])
+        icon = f' tvg-logo="{logo}"' if logo else ""
+        lines.extend([f'#EXTINF:-1 tvg-id="{row["id"]}"{icon} group-title="{group_label(row)}",{row["name"]}',
+                      row["url"]])
+    return "\n".join(lines) + "\n"
 
 def render(folder, rows, schedules):
     root = ET.Element("tv")
     for row in rows:
-        ET.SubElement(ET.SubElement(root,"channel",id=row["id"]),"display-name").text = row["name"]
+        channel = ET.SubElement(root, "channel", id=row["id"])
+        ET.SubElement(channel, "display-name").text = row["name"]
+        if row.get("logo"):
+            ET.SubElement(channel, "icon", src=row["logo"])
     for station, shows in schedules.items():
         lang = "fr" if station == SAV else "en"
         for show in shows:
@@ -304,50 +381,39 @@ def render(folder, rows, schedules):
                 ET.SubElement(p, "episode-num", system="onscreen").text = show.episode
     ET.indent(root)
     ET.ElementTree(root).write(folder/"guide.xml", encoding="utf-8",xml_declaration=True)
-    for group in GROUPS:
-        lines = [guide_header() if group in ("bbc", "bc") else "#EXTM3U"]
-        for row in rows:
-            if row["group"] == group:
-                lines.extend([f'#EXTINF:-1 tvg-id="{row["id"]}" group-title="{group_label(row)}",{row["name"]}',row["url"]])
-        if len(lines)>1:
-            (folder/(group+".m3u")).write_text("\n".join(lines)+"\n", encoding="utf-8")
-    (folder/"index.m3u").write_text(index_text(folder),encoding="utf-8")
+    for name, members in playlists(rows).items():
+        (folder / (name + ".m3u")).write_text(playlist_text(name, members), encoding="utf-8")
     page = Path("index.html").read_text()
     for group in GROUPS:
         if not (folder/(group+".m3u")).exists():
             page = re.sub('<a href="'+group+r'\.m3u">[^<]+</a>',"",page)
-    page = page.replace("{{GUIDE}}", "The guide covers all live channels." if any(schedules.values())
-                        else "The solar replays have no scheduled airtimes.")
+    guide_note = "The solar replays have no scheduled airtimes."
+    if any(schedules.values()):
+        guide_note = "Use the same guide for the BBC, BC and Kids playlists. Listings vary by channel."
+    page = page.replace("{{GUIDE}}", guide_note)
     (folder/"index.html").write_text(page)
 
 def validate(folder,rows):
     ids = {r["id"] for r in rows}
     require(0 < len(ids) == len(rows) <= 50 and len(set(r["url"] for r in rows)) == len(rows),"duplicate or size")
-    seen = set()
-    combined=folder/"index.m3u"
-    require(combined.is_file() and combined.stat().st_size<32768 and
-            combined.read_text(encoding="utf-8")==index_text(folder) and
-            combined.read_text(encoding="utf-8").count("\n#EXTINF:")==len(rows),"combined playlist mismatch")
-    for file in folder.glob("*.m3u"):
-        if file==combined:
-            continue
-        lines = file.read_text(encoding="utf-8").splitlines()
-        header = guide_header() if file.stem in ("bbc", "bc") else "#EXTM3U"
-        require(lines[0]==header and len(lines)%2 and len(lines)>1 and file.stat().st_size<32768,file)
-        for info,url in zip(lines[1::2],lines[2::2]):
-            match = re.fullmatch(r'#EXTINF:-1 tvg-id="([^"]+)" group-title="([^"]+)",(.+)',info)
-            require(match and match[1] not in seen and any(
-                (match[1],url,file.stem,match[2],match[3]) ==
-                (r["id"],r["url"],r["group"],group_label(r),r["name"]) for r in rows), file)
-            seen.add(match[1])
+    expected = playlists(rows)
+    require(len(expected["index"]) == len(rows)
+            and {p.stem for p in folder.glob("*.m3u")} == set(expected), "playlist set mismatch")
+    for name, members in expected.items():
+        path = folder / (name + ".m3u")
+        require(path.stat().st_size < 32768 and path.read_text(encoding="utf-8") == playlist_text(name, members),
+                f"Incorrect {name} playlist")
     xml = ET.parse(folder/"guide.xml").getroot()
-    require(ids == seen == {c.get("id") for c in xml.findall("channel")}
+    require(ids == {c.get("id") for c in xml.findall("channel")}
             and len(xml.findall("channel"))==len(ids) and xml.tag=="tv" and (folder/"guide.xml").stat().st_size<500000,"guide mismatch")
+    for row in rows:
+        icon = xml.find(f'channel[@id="{row["id"]}"]/icon')
+        require((icon.get("src") if icon is not None else None) == row.get("logo"), "guide icon mismatch")
     programmes = xml.findall("programme")
-    live = {r["id"] for r in rows if r["group"] != "family"}
+    live = {r["id"] for r in rows if r["group"] != "family" and r["id"] != CBC_KIDS}
     for station in live:
         blocks = [p for p in programmes if p.get("channel")==station]
-        minimum = {SAV: 23, KN: 14}.get(station, 2)
+        minimum = {SAV: 23, KN: 14, LEGO: 0}.get(station, 2)
         require(len(blocks) >= minimum and all(a.get("stop")<=b.get("start") for a,b in zip(blocks,blocks[1:])),
                 f"Missing or overlapping schedule for {station}")
     for p in programmes:
@@ -375,6 +441,10 @@ def main():
         guides = {r["id"]: pool.submit(bbc_listings, r["id"], now) for r in rows if r["group"] == "bbc"}
         if any(r["id"] == CBC for r in rows):
             guides[CBC] = pool.submit(cbc_listings, now)
+        if any(r["id"] == PBS_KIDS for r in rows):
+            guides[PBS_KIDS] = pool.submit(broadcast_days, now, SEATTLE, pbs_day)
+        if any(r["id"] == LEGO for r in rows):
+            guides[LEGO] = pool.submit(lego_listings, now)
         slots = [s for i,f in enumerate(pages) for s in listings(day+dt.timedelta(days=i),f.result().decode())]
         bc = [slot for d,f in local_pages for slot in knowledge(d,f.result().decode())]
         schedules = {SAV: from_starts(slots), KN: from_starts(bc)}

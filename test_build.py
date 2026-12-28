@@ -44,6 +44,19 @@ class Tests(unittest.TestCase):
         with self.assertRaises(ValueError):
             b.validate(self.folder,self.rows+self.rows[:1])
 
+    def test_display_categories_are_independent_of_playlist_files(self):
+        rows = json.loads(Path("channels.json").read_text())
+        labels = {r["id"]: b.group_label(r) for r in rows}
+        for key, expected in {
+            "CBeebies.uk@SD": "Kids", "CBBC.uk@SD": "Kids",
+            "BBCOne.uk@London": "General", "BBCFour.uk@UK": "General",
+            b.CBC: "General", b.KN: "Discovery", b.SAV: "Discovery",
+            b.BBC_EARTH: "Discovery", "SDO.sunspots": "Discovery",
+        }.items():
+            if key in labels:
+                self.assertEqual(labels[key], expected, key)
+        self.assertLessEqual(set(labels.values()), {"Kids", "General", "Discovery"})
+
     def test_bad_source(self):
         for bad in ["https://invalid.example/live.m3u8","https://hls.savoir.media/live.m3u8?token=x"]:
             with self.assertRaises(ValueError):
@@ -316,3 +329,106 @@ class CBCTests(unittest.TestCase):
             root = b.ET.parse(folder/"guide.xml")
             self.assertEqual(root.find("programme").get("channel"), self.station)
             self.assertEqual(root.findtext("programme/sub-title"), "A & B")
+
+
+class KidsTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = json.loads(Path("channels.json").read_text())
+        self.kids = [r for r in self.rows if r["group"] == "kids"]
+
+    def test_only_approved_kids_streams_pass(self):
+        for row in self.kids:
+            key = row["id"]
+            channel, feed = key.split("@")
+            stream = dict(channel=channel, feed=feed, url=row["url"], labels=[])
+            if key == b.CBC_KIDS:
+                stream.update(channel=None, feed=None, title="CBC Kids Channel", labels=["Geo-blocked"])
+            with self.subTest(key=key), patch.object(b, "hls") as probe:
+                b.check(row, [stream])
+                probe.assert_called_once_with(row["url"], key)
+                probe.reset_mock()
+                for changes in (dict(feed="other"), dict(labels=["Not 24/7"]), dict(user_agent="custom"),
+                                dict(referrer="https://example.org"), dict(url=row["url"]+"?key=test")):
+                    with self.assertRaises(ValueError):
+                        b.check(row, [dict(stream, **changes)])
+                if key == b.CBC_KIDS:
+                    with self.assertRaises(ValueError):
+                        b.check(row, [dict(stream, title="CBC News BC")])
+                other = row["url"].rsplit("/", 1)[0] + "/alt.m3u8"
+                with self.assertRaises(ValueError):
+                    b.check(dict(row, url=other), [dict(stream, url=other)])
+                probe.assert_not_called()
+
+    def test_kids_and_bbc_can_share_entries_without_duplicates_or_guide_mixups(self):
+        rows = [r for r in self.rows if r["group"] in ("kids","bbc")]
+        start = b.dt.datetime(2026,12,27,12,tzinfo=b.dt.UTC)
+        shows = b.from_starts([(start + b.dt.timedelta(hours=i), "Show") for i in range(4)])
+        scheduled = {r["id"]: shows for r in rows if r["id"] not in (b.CBC_KIDS, b.LEGO)}
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            b.render(folder, rows, scheduled)
+            b.validate(folder, rows)
+            kids = (folder/"kids.m3u").read_text()
+            bbc = (folder/"bbc.m3u").read_text()
+            combined = (folder/"index.m3u").read_text()
+            self.assertEqual(kids.splitlines()[0], b.guide_header())
+            self.assertEqual(kids.count("#EXTINF:"), kids.count('group-title="Kids"'))
+            for r in rows:
+                marker = f'tvg-id="{r["id"]}"'
+                self.assertEqual(kids.count(marker), int(r["group"]=="kids" or r["id"] in {"CBBC.uk@SD","CBeebies.uk@SD"}))
+                self.assertEqual(bbc.count(marker), int(r["group"]=="bbc"))
+                self.assertEqual(combined.count(marker), 1)
+            if b.PBS_KIDS in scheduled:
+                b.render(folder, rows, {k:v for k,v in scheduled.items() if k != b.PBS_KIDS})
+                with self.assertRaisesRegex(ValueError, "Missing.*PBSKidsPacific"):
+                    b.validate(folder, rows)
+
+    def test_icons_match_in_both_file_formats(self):
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            b.render(folder, self.rows, {})
+            playlist = (folder/"index.m3u").read_text().splitlines()
+            guide = b.ET.parse(folder/"guide.xml")
+            for row in self.rows:
+                line = next(line for line in playlist if f'tvg-id="{row["id"]}"' in line)
+                self.assertIn(f'tvg-logo="{row["logo"]}"', line)
+                self.assertEqual(guide.find(f'channel[@id="{row["id"]}"]/icon').get("src"), row["logo"])
+            for bad in ["https://example.com/logo.png", "https://sdo.gsfc.nasa.gov/logo.png?token=test",
+                        "https://sdo.gsfc.nasa.gov/a.png\n#EXTINF:bad"]:
+                with self.assertRaises(ValueError):
+                    b.playlist_text("index", [dict(self.rows[0], logo=bad)])
+
+    def test_pbs_uses_seattle_station_and_absolute_airtimes(self):
+        day = b.dt.date(2026,12,27)
+        items = [dict(startAt="2026-12-27T08:00:00Z", endAt="2026-12-27T08:30:00Z",
+                      showTitle="Arthur", title="A & B"),
+                 dict(startAt="2026-12-27T08:30:00Z", endAt="2026-12-28T08:00:00Z",
+                      showTitle="Nature Cat", title=None)]
+        data = dict(id=b.KCTS_KIDS, shortName="KCTSDT2", date=str(day), items=items)
+        def load(**changes):
+            return json.dumps({"schedule":dict(data,**changes)}).encode()
+        with patch.object(b,"fetch",return_value=load()) as get:
+            shows = b.pbs_day(day)
+            request = get.call_args.args[0]
+            self.assertEqual(json.loads(request.data), dict(date=str(day), timezone="America/Los_Angeles", id=b.KCTS_KIDS))
+            self.assertEqual(b.stamp(shows[0].start), "20261227080000 +0000")
+            self.assertEqual(shows[0].subtitle, "A & B")
+        for bad in (load(id="other"), load(shortName="KCTSDT1"), load(date="2026-12-26"),
+                    load(items=items[:1]), load(items=[items[0],dict(items[1],startAt="2026-12-27T08:20:00Z")])):
+            with patch.object(b, "fetch", return_value=bad), self.assertRaises(ValueError):
+                b.pbs_day(day)
+
+    def test_lego_window_omits_placeholders_and_can_be_unavailable(self):
+        now = b.dt.datetime(2026,12,28,4,tzinfo=b.dt.UTC)
+        data = ('<tv><channel id="USBA2300001S8"><display-name>The LEGO Channel</display-name></channel>'
+                '<programme channel="USBA2300001S8" start="20261228034500 +0000" stop="20261228041500 +0000">'
+                '<title>LEGO Channel</title></programme>'
+                '<programme channel="USBA2300001S8" start="20261228041500 +0000" stop="20261228044500 +0000">'
+                '<title>Join the Club</title></programme></tv>')
+        with patch.object(b, "fetch", return_value=gzip.compress(data.encode())):
+            self.assertEqual([p.title for p in b.lego_listings(now)], ["Join the Club"])
+            self.assertEqual(b.lego_listings(now + b.dt.timedelta(hours=2)), [])
+        with patch.object(b, "fetch", side_effect=OSError):
+            self.assertEqual(b.lego_listings(now), [])
+        with patch.object(b, "fetch", return_value=gzip.compress(data.replace("The LEGO Channel","Other").encode())):
+            self.assertEqual(b.lego_listings(now), [])

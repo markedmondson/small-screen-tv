@@ -5,7 +5,8 @@
     "name": "NASA SDO • Sunspots (daily replay)",
     "url": "https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_HMII.mp4",
     "evidence": "https://sdo.gsfc.nasa.gov/gallery/copyright/",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_HMII.jpg"
   },
   {
     "group": "family",
@@ -13,7 +14,8 @@
     "name": "NASA SDO • Solar corona (daily replay)",
     "url": "https://sdo.gsfc.nasa.gov/assets/img/latest/mpeg/latest_1024_0171.mp4",
     "evidence": "https://sdo.gsfc.nasa.gov/gallery/copyright/",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://sdo.gsfc.nasa.gov/assets/img/latest/latest_512_0171.jpg"
   },
   {
     "group": "together",
@@ -21,7 +23,8 @@
     "name": "Savoir média • Québec (FR)",
     "url": "https://hls.savoir.media/live/stream.m3u8",
     "evidence": "https://savoir.media/",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/9/97/Savoir_m%C3%A9dia_logo_3.png"
   },
   {
     "group": "bc",
@@ -29,7 +32,8 @@
     "name": "Knowledge Network • BC",
     "url": "https://d1wal6k3d7ssin.cloudfront.net/out/v1/ea91db0906c847a4931b46a9ec36e77b/index.m3u8",
     "evidence": "https://www.knowledge.ca/live",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/canada/knowledge-network-icon-ca.png"
   },
   {
     "group": "bc",
@@ -37,7 +41,8 @@
     "name": "CBC Vancouver",
     "url": "https://cbcrclinear-tor2.akamaized.net/hls/live/20000041/CBCRCLINEAR_TOR_PTV/master_3000.m3u8",
     "evidence": "https://gem.cbc.ca/channel/cbc-tv-british-columbia",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/canada/cbc-vancouver-ca.png"
   },
   {
     "group": "bbc",
@@ -45,7 +50,8 @@
     "name": "CBeebies",
     "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:cbeebies_hd/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/cbeebies",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-cbeebies-uk.png"
   },
   {
     "group": "bbc",
@@ -53,7 +59,8 @@
     "name": "CBBC",
     "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:cbbc_hd/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/cbbc",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-cbbc-uk.png"
   },
   {
     "group": "bbc",
@@ -61,7 +68,8 @@
     "name": "BBC One London",
     "url": "https://vs-hls-push-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_one_london/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/bbcone",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-one-uk.png"
   },
   {
     "group": "bbc",
@@ -69,7 +77,8 @@
     "name": "BBC Two",
     "url": "https://vs-hls-push-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_two_hd/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/bbctwo",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-two-uk.png"
   },
   {
     "group": "bbc",
@@ -77,7 +86,8 @@
     "name": "BBC Three",
     "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_three_hd/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/bbcthree",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-three-uk.png"
   },
   {
     "group": "bbc",
@@ -85,7 +95,8 @@
     "name": "BBC Four",
     "url": "https://vs-hls-pushb-uk-live.akamaized.net/x=4/i=urn:bbc:pips:service:bbc_four_hd/mobile_wifi_main_hd_abr_v2.m3u8",
     "evidence": "https://www.bbc.co.uk/tv/bbcfour",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/united-kingdom/bbc-four-uk.png"
   },
   {
     "group": "bbc",
@@ -93,6 +104,34 @@
     "name": "BBC Earth • US FAST",
     "url": "https://amg00793-amg00793c6-firetv-us-4067.playouts.now.amagi.tv/playlist.m3u8",
     "evidence": "https://www.bbcstudiospressroom.com/press/bbc-studios-launches-new-bbc-earth-fast-channel-ahead-of-earth-day/",
-    "enabled": true
+    "enabled": true,
+    "logo": "https://raw.githubusercontent.com/tv-logo/tv-logos/d32e347bb7c4c640dceec23957802ad9182f58a6/countries/canada/bbc-earth-ca.png"
+  },
+  {
+    "group": "kids",
+    "id": "CBCKids.ca@SD",
+    "name": "CBC Kids",
+    "url": "https://amagi-streams.akamaized.net/hls/live/2120483/cbckids/master.m3u8",
+    "evidence": "https://gem.cbc.ca/channel/cbc-kids",
+    "enabled": true,
+    "logo": "https://images.gem.cbc.ca/v1/cbc-gem/live/perso/7dcf2898-efe7-164c-e9b0-bf4570a119ad-73395.png"
+  },
+  {
+    "group": "kids",
+    "id": "LegoChannel.us@SD",
+    "name": "The LEGO Channel",
+    "url": "https://dh18i7whff86v.cloudfront.net/index.m3u8",
+    "evidence": "https://catalog.futuretodayinc.com/press-releases/legogroup-futuretoday-lego-channel/",
+    "enabled": true,
+    "logo": "https://tvpnlogopus.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/USBA2300001S8_20260414T005632SQUARE.png"
+  },
+  {
+    "group": "kids",
+    "id": "PBSKidsPacific.us@SD",
+    "name": "PBS Kids Pacific",
+    "url": "https://livestream.pbskids.org/out/v1/11f2e6b73eaa4887b3746cb863960e79/pst.m3u8",
+    "evidence": "https://pbskids.org/videos/watch/live",
+    "enabled": true,
+    "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/PBS_Kids_logo_%282022%29.svg/500px-PBS_Kids_logo_%282022%29.svg.png"
   }
 ]
