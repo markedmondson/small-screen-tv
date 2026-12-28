@@ -10,6 +10,7 @@ import os
 import re
 import shutil
 import tempfile
+import urllib.parse
 import urllib.request as http
 import xml.etree.ElementTree as ET
 from pathlib import Path
@@ -34,9 +35,24 @@ KIDS_STREAMS = {
     LEGO: "https://dh18i7whff86v.cloudfront.net/index.m3u8",
     PBS_KIDS: "https://livestream.pbskids.org/out/v1/11f2e6b73eaa4887b3746cb863960e79/pst.m3u8",
 }
-GROUPS = ("bbc", "kids", "bc", "together", "family")
+
+class MusicFeed(NamedTuple):
+    url: str
+    slug: str
+    channel_id: int
+
+# The catalogues retain the NOW IDs, including the old 90s address for Rock.
+MUSIC_FEEDS = {
+    "Now70s.uk@SD": MusicFeed("https://lightning-now70s-rakuten.amagi.tv/playlist.m3u8", "that-s-70s", 5245),
+    "Now80s.uk@SD": MusicFeed("https://lightning-now80s-rakuten.amagi.tv/playlist.m3u8", "that-s-80s", 5281),
+    "Now90s00s.uk@Poland": MusicFeed(
+        "https://amg01076-amg01076c19-rakuten-gb-8653.playouts.now.amagi.tv/"
+        "playlist/amg01076-lightning-now90s00s-rakutengb/playlist.m3u8", "that-s-90s00s", 6988),
+    "NOWRock.uk@SD": MusicFeed("https://lightning-now90s-rakuten.amagi.tv/playlist.m3u8", "that-s-rock", 5282),
+}
+GROUPS = ("bbc", "kids", "bc", "together", "family", "music")
 LOGO_HOSTS = {"raw.githubusercontent.com", "upload.wikimedia.org", "images.gem.cbc.ca",
-              "tvpnlogopus.samsungcloud.tv", "sdo.gsfc.nasa.gov"}
+              "tvpnlogopus.samsungcloud.tv", "tvpnlogopeu.samsungcloud.tv", "sdo.gsfc.nasa.gov"}
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 
 def require(ok, reason):
@@ -88,6 +104,8 @@ SEATTLE = ZoneInfo("America/Los_Angeles")
 def group_label(row):
     if row["group"] == "kids":
         return "Kids"
+    if row["group"] == "music":
+        return "Music"
     if row["group"] == "bbc":
         label = BBC_PINS[row["id"]]["group"]
         return "Discovery" if label == "Nature" else label
@@ -124,6 +142,10 @@ def check(row, catalogue):
             require(row["group"]=="bc" and url==BC_STREAMS[key],key)
         elif key in KIDS_STREAMS:
             require(row["group"] == "kids" and url == KIDS_STREAMS[key], key)
+        elif key in MUSIC_FEEDS:
+            source = MUSIC_FEEDS[key]
+            require(row["group"] == "music" and url == source.url
+                    and row["evidence"] == f"https://www.rakuten.tv/uk/live_channels/{source.slug}", key)
         else:
             require(row["group"]=="together" and key==SAV and url.startswith("https://hls.savoir.media/"),key)
         catalogue_urls = {url}
@@ -319,6 +341,34 @@ def lego_listings(now):
         print(f"LEGO listings unavailable ({type(exc).__name__}). Keeping the channel without listings.")
         return []
 
+def music_listings(station, now):
+    feed = MUSIC_FEEDS[station]
+    hour = now.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0)
+    query = urllib.parse.urlencode({
+        "market_code": "uk", "locale": "en", "device_identifier": "web", "classification_id": 18,
+        "epg_starts_at": (hour - dt.timedelta(hours=2)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "epg_ends_at": (hour + dt.timedelta(hours=72)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+    })
+    try:
+        data = json.loads(fetch(f"https://gizmo.rakuten.tv/v3/live_channels/{feed.slug}?{query}"))["data"]
+        require(data["id"] == feed.slug and data["numerical_id"] == feed.channel_id, "Wrong music station")
+        shows = []
+        for item in data["live_programs"]:
+            start = dt.datetime.fromisoformat(item["starts_at"])
+            stop = dt.datetime.fromisoformat(item["ends_at"])
+            title = item["title"].strip()
+            require(start.tzinfo and stop.tzinfo and start < stop and title
+                    and (not shows or shows[-1].stop <= start), "Invalid music broadcast")
+            # Rakuten ends each slot one second before the next. XMLTV uses exclusive stops.
+            if shows and start - shows[-1].stop == dt.timedelta(seconds=1):
+                shows[-1] = shows[-1]._replace(stop=start.astimezone(dt.UTC))
+            shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title))
+        require(any(p.start <= now < p.stop for p in shows), "Stale music schedule")
+        return shows
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as exc:
+        print(f"{station} listings unavailable ({type(exc).__name__}). Keeping the channel without listings.")
+        return []
+
 def bbc_listings(station, now):
     if station == BBC_EARTH:
         shows = platform_listings(fetch(ROKU_GUIDE, 8000000), ROKU_EARTH, "BBC Earth")
@@ -351,7 +401,7 @@ def playlists(rows):
     return outputs
 
 def playlist_text(name, rows):
-    lines = [guide_header() if name in ("index", "bbc", "bc", "kids") else "#EXTM3U"]
+    lines = [guide_header() if name in ("index", "bbc", "bc", "kids", "music") else "#EXTM3U"]
     for row in rows:
         logo = row.get("logo")
         if logo:
@@ -389,7 +439,7 @@ def render(folder, rows, schedules):
             page = re.sub('<a href="'+group+r'\.m3u">[^<]+</a>',"",page)
     guide_note = "The solar replays have no scheduled airtimes."
     if any(schedules.values()):
-        guide_note = "Use the same guide for the BBC, BC and Kids playlists. Listings vary by channel."
+        guide_note = "Use the same guide for all playlists. Listings vary by channel."
     page = page.replace("{{GUIDE}}", guide_note)
     (folder/"index.html").write_text(page)
 
@@ -413,7 +463,7 @@ def validate(folder,rows):
     live = {r["id"] for r in rows if r["group"] != "family" and r["id"] != CBC_KIDS}
     for station in live:
         blocks = [p for p in programmes if p.get("channel")==station]
-        minimum = {SAV: 23, KN: 14, LEGO: 0}.get(station, 2)
+        minimum = 0 if station in MUSIC_FEEDS else {SAV: 23, KN: 14, LEGO: 0}.get(station, 2)
         require(len(blocks) >= minimum and all(a.get("stop")<=b.get("start") for a,b in zip(blocks,blocks[1:])),
                 f"Missing or overlapping schedule for {station}")
     for p in programmes:
@@ -439,6 +489,9 @@ def main():
             check_blocklist(rows, json.loads(blocked.result()))
         list(pool.map(lambda r:check(r,catalogue), rows))
         guides = {r["id"]: pool.submit(bbc_listings, r["id"], now) for r in rows if r["group"] == "bbc"}
+        for row in rows:
+            if row["group"] == "music":
+                guides[row["id"]] = pool.submit(music_listings, row["id"], now)
         if any(r["id"] == CBC for r in rows):
             guides[CBC] = pool.submit(cbc_listings, now)
         if any(r["id"] == PBS_KIDS for r in rows):

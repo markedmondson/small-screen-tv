@@ -21,6 +21,7 @@ class Tests(unittest.TestCase):
 
     def test_single_live_playlist(self):
         self.assertEqual({p.name for p in self.folder.glob("*.m3u")}, {"together.m3u","index.m3u"})
+        self.assertNotIn('href="music.m3u"', (self.folder/"index.html").read_text())
         self.assertEqual({p.get("channel") for p in b.ET.parse(self.folder/"guide.xml").findall("programme")}, {b.SAV})
 
     def test_web_links_stay_out_of_playlists(self):
@@ -55,7 +56,7 @@ class Tests(unittest.TestCase):
         }.items():
             if key in labels:
                 self.assertEqual(labels[key], expected, key)
-        self.assertLessEqual(set(labels.values()), {"Kids", "General", "Discovery"})
+        self.assertLessEqual(set(labels.values()), {"Kids", "General", "Discovery", "Music"})
 
     def test_bad_source(self):
         for bad in ["https://invalid.example/live.m3u8","https://hls.savoir.media/live.m3u8?token=x"]:
@@ -432,3 +433,68 @@ class KidsTests(unittest.TestCase):
             self.assertEqual(b.lego_listings(now), [])
         with patch.object(b, "fetch", return_value=gzip.compress(data.replace("The LEGO Channel","Other").encode())):
             self.assertEqual(b.lego_listings(now), [])
+
+class MusicTests(unittest.TestCase):
+    def setUp(self):
+        self.rows = json.loads(Path("channels.json").read_text())
+        self.music = [r for r in self.rows if r["group"] == "music"]
+
+    def test_music_is_separate_and_uses_only_reviewed_feeds(self):
+        lists = b.playlists(self.rows)
+        self.assertEqual(lists.get("music", []), self.music)
+        self.assertEqual([r for r in lists["index"] if b.group_label(r) == "Music"], self.music)
+        for row in self.music:
+            self.assertNotIn(row, lists.get("kids", []))
+            self.assertNotIn(row, lists.get("bbc", []))
+            channel, feed = row["id"].split("@")
+            stream = dict(channel=channel, feed=feed, url=row["url"], labels=[])
+            with self.subTest(channel=channel), patch.object(b, "hls") as probe:
+                b.check(row, [stream])
+                probe.assert_called_once_with(row["url"], row["id"])
+                probe.reset_mock()
+                for change in (dict(labels=["Geo-blocked"]), dict(feed="other"), dict(referrer="custom")):
+                    with self.assertRaises(ValueError):
+                        b.check(row, [dict(stream, **change)])
+                other = "https://example.org/playlist.m3u8"
+                with self.assertRaises(ValueError):
+                    b.check(dict(row, url=other), [dict(stream, url=other)])
+                with self.assertRaises(ValueError):
+                    b.check(dict(row, group="kids"), [stream])
+                probe.assert_not_called()
+
+    def test_music_playlists_and_icons_survive_a_guide_outage(self):
+        if not self.music:
+            self.skipTest("No music channels configured")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            b.render(folder, self.music, {})
+            b.validate(folder, self.music)
+            music = (folder/"music.m3u").read_text()
+            self.assertEqual(music, (folder/"index.m3u").read_text())
+            self.assertEqual(music.splitlines()[0], b.guide_header())
+            self.assertEqual(music.count('group-title="Music"'), len(self.music))
+            self.assertIn('href="music.m3u"', (folder/"index.html").read_text())
+            self.assertNotIn('href="kids.m3u"', (folder/"index.html").read_text())
+            self.assertFalse(b.ET.parse(folder/"guide.xml").findall("programme"))
+
+    def test_rakuten_matches_station_and_uses_local_offsets(self):
+        now = b.dt.datetime(2026,12,28,5,tzinfo=b.dt.UTC)
+        items = [
+            dict(title="Rock Party", starts_at="2026-12-28T05:00:01+01:00", ends_at="2026-12-28T07:00:00+01:00"),
+            dict(title="Faves", starts_at="2026-12-28T07:00:01+01:00", ends_at="2026-12-28T09:00:00+01:00"),
+        ]
+        data = dict(id="that-s-70s", numerical_id=5245, live_programs=items)
+        station = "Now70s.uk@SD"
+        with patch.object(b, "fetch", return_value=json.dumps({"data": data})) as get:
+            shows = b.music_listings(station, now)
+            self.assertIn("/live_channels/that-s-70s?", get.call_args.args[0])
+            self.assertEqual([p.title for p in shows], ["Rock Party", "Faves"])
+            self.assertEqual(b.stamp(shows[0].start), "20261228040001 +0000")
+            self.assertEqual(shows[0].stop, shows[1].start)
+            self.assertEqual(b.music_listings("NOWRock.uk@SD", now), [])
+            self.assertEqual(b.music_listings(station, now + b.dt.timedelta(days=1)), [])
+        for change in (dict(numerical_id=5281), dict(id="that-s-rock"), dict(live_programs=items * 2)):
+            with patch.object(b, "fetch", return_value=json.dumps({"data": dict(data, **change)})):
+                self.assertEqual(b.music_listings(station, now), [])
+        with patch.object(b, "fetch", side_effect=OSError):
+            self.assertEqual(b.music_listings(station, now), [])

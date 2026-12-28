@@ -133,5 +133,41 @@
     "evidence": "https://pbskids.org/videos/watch/live",
     "enabled": true,
     "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/PBS_Kids_logo_%282022%29.svg/500px-PBS_Kids_logo_%282022%29.svg.png"
+  },
+  {
+    "group": "music",
+    "id": "Now70s.uk@SD",
+    "name": "That's 70s (NOW 70s)",
+    "url": "https://lightning-now70s-rakuten.amagi.tv/playlist.m3u8",
+    "evidence": "https://www.rakuten.tv/uk/live_channels/that-s-70s",
+    "enabled": true,
+    "logo": "https://tvpnlogopeu.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/GB300032DX_20261110T044747SQUARE.png"
+  },
+  {
+    "group": "music",
+    "id": "Now80s.uk@SD",
+    "name": "That's 80s (NOW 80s)",
+    "url": "https://lightning-now80s-rakuten.amagi.tv/playlist.m3u8",
+    "evidence": "https://www.rakuten.tv/uk/live_channels/that-s-80s",
+    "enabled": true,
+    "logo": "https://tvpnlogopeu.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/GBBC900003B2_20261110T044758SQUARE.png"
+  },
+  {
+    "group": "music",
+    "id": "Now90s00s.uk@Poland",
+    "name": "That's 90s00s (NOW 90s & 00s)",
+    "url": "https://amg01076-amg01076c19-rakuten-gb-8653.playouts.now.amagi.tv/playlist/amg01076-lightning-now90s00s-rakutengb/playlist.m3u8",
+    "evidence": "https://www.rakuten.tv/uk/live_channels/that-s-90s00s",
+    "enabled": true,
+    "logo": "https://tvpnlogopeu.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/GB300033HI_20261110T044752SQUARE.png"
+  },
+  {
+    "group": "music",
+    "id": "NOWRock.uk@SD",
+    "name": "That's Rock (NOW Rock)",
+    "url": "https://lightning-now90s-rakuten.amagi.tv/playlist.m3u8",
+    "evidence": "https://www.rakuten.tv/uk/live_channels/that-s-rock",
+    "enabled": true,
+    "logo": "https://tvpnlogopus.samsungcloud.tv/platform/image/sourcelogo/vc/00/02/34/IN800003JE_20260623T013357SQUARE.png"
   }
 ]
