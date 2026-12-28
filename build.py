@@ -35,13 +35,41 @@ NICKTOONS = "NickToons90s.au@AU"
 NICKTOONS_AGENT = ("otg/1.5.1 (AppleTv Apple TV 4; tvOS16.0; appletv.client) "
                    "libcurl/7.58.0 OpenSSL/1.0.2o zlib/1.2.11 clib/1.8.56")
 NINETIES_KIDS = "90sKids.us@SD"
-PLUTO_KIDS_ID = "6452c814939a590008567a3b"
+TURTLES = "TotallyTurtles.us@UK"
+DAZN = "DAZNTV.ca@Pluto"
+REWIND = "80sRewind.us@SD"
+MTV_CLASSIC = "MTVClassic.us@CA"
+BEIN = "beINSPORTSXTRA.us@SD"
+ROBOT_WARS = "RobotWarsbyMechPlus.uk@Samsung"
+
+class PlutoChannel(NamedTuple):
+    name: str
+    group: str
+    channel_id: str
+
+PLUTO_FEEDS = {
+    NINETIES_KIDS: PlutoChannel("90's Kids", "kids", "6452c814939a590008567a3b"),
+    TURTLES: PlutoChannel("Totally Turtles", "kids", "656ef4af4261ca00083c8f37"),
+    DAZN: PlutoChannel("DAZN TV", "general", "647f07e74cfc2c0008a2e557"),
+    REWIND: PlutoChannel("80s Rewind", "general", "5ca525b650be2571e3943c63"),
+    MTV_CLASSIC: PlutoChannel("MTV Classic", "music", "654100b4bdf3cf0008aa49c7"),
+}
+GENERAL_STREAMS = {
+    BEIN: "https://bein-xtra-bein.amagi.tv/playlist.m3u8",
+    ROBOT_WARS: "https://mechtvltd-mechplus-1-gb.samsung.wurl.tv/playlist.m3u8",
+}
+# For these pinned URLs iptv-org currently leaves both channel and feed blank.
+UNASSIGNED_TITLES = {
+    CBC_KIDS: "CBC Kids Channel",
+    TURTLES: PLUTO_FEEDS[TURTLES].name,
+    DAZN: PLUTO_FEEDS[DAZN].name,
+    ROBOT_WARS: "Robot Wars by Mech+",
+}
 KIDS_STREAMS = {
     CBC_KIDS: "https://amagi-streams.akamaized.net/hls/live/2120483/cbckids/master.m3u8",
     LEGO: "https://dh18i7whff86v.cloudfront.net/index.m3u8",
     PBS_KIDS: "https://livestream.pbskids.org/out/v1/11f2e6b73eaa4887b3746cb863960e79/pst.m3u8",
     NICKTOONS: "https://i.mjh.nz/.r/10-nicktoons-90s.m3u8",
-    NINETIES_KIDS: f"https://jmp2.uk/plu-{PLUTO_KIDS_ID}.m3u8",
 }
 
 class NZChannel(NamedTuple):
@@ -71,7 +99,7 @@ RAKUTEN_FEEDS = {
         "playlist/amg01076-lightning-now90s00s-rakutengb/playlist.m3u8", "that-s-90s00s", 6988),
     "NOWRock.uk@SD": MusicFeed("https://lightning-now90s-rakuten.amagi.tv/playlist.m3u8", "that-s-rock", 5282),
 }
-GROUPS = ("bbc", "kids", "bc", "together", "family", "music")
+GROUPS = ("bbc", "kids", "bc", "together", "family", "music", "general")
 LOGO_HOSTS = {"raw.githubusercontent.com", "upload.wikimedia.org", "images.gem.cbc.ca",
               "10.com.au", "images.pluto.tv", "gizmeon-vod.lg.mncdn.com",
               "tvpnlogopus.samsungcloud.tv", "tvpnlogopeu.samsungcloud.tv", "sdo.gsfc.nasa.gov"}
@@ -122,14 +150,19 @@ ROKU_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Roku
 SAMSUNG_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/us.xml.gz"
 SYDNEY_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/au/Sydney/epg.xml.gz"
 SKY_NZ_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SkyGo/epg.xml.gz"
+BEIN_CHANNEL_ID = "1ACADCF1-DFAC-480B-872C-53D51FE1B45D"
+ROBOT_GUIDES = (
+    ("https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Plex/gb.xml.gz",
+     "64305451fc3be5947773c339-6470477fe536e0faaf10be9d"),
+    ("https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/SamsungTVPlus/gb.xml.gz",
+     "GBBD500005ZG"),
+)
 KCTS_KIDS = "cd649b6f-1df9-4498-8023-07eb2362e9a2"
 SEATTLE = ZoneInfo("America/Los_Angeles")
 
 def group_label(row):
-    if row["group"] == "kids":
-        return "Kids"
-    if row["group"] == "music":
-        return "Music"
+    if row["group"] in ("kids", "music", "general"):
+        return row["group"].capitalize()
     if row["group"] == "bbc":
         label = BBC_PINS[row["id"]]["group"]
         return "Discovery" if label == "Nature" else label
@@ -170,6 +203,12 @@ def check(row, catalogue):
     else:
         if key in BC_STREAMS:
             require(row["group"]=="bc" and url==BC_STREAMS[key],key)
+        elif key in PLUTO_FEEDS:
+            station = PLUTO_FEEDS[key]
+            require(row["group"] == station.group and row["name"] == station.name
+                    and url == f"https://jmp2.uk/plu-{station.channel_id}.m3u8", key)
+        elif key in GENERAL_STREAMS:
+            require(row["group"] == "general" and url == GENERAL_STREAMS[key], key)
         elif key in KIDS_STREAMS:
             require(row["group"] == "kids" and url == KIDS_STREAMS[key], key)
         elif key in RAKUTEN_FEEDS:
@@ -187,9 +226,8 @@ def check(row, catalogue):
         approved_labels = ["Geo-blocked"] if regional else []
         channel, feed = key.split("@")
         def matches_station(s):
-            # iptv-org currently lists the dedicated CBC Kids stream without either ID.
-            if key == CBC_KIDS and s["channel"] is None and s["feed"] is None:
-                return s.get("title") == "CBC Kids Channel"
+            if key in UNASSIGNED_TITLES and s["channel"] is None and s["feed"] is None:
+                return s.get("title") == UNASSIGNED_TITLES[key]
             return s["channel"] == channel and s["feed"] == feed
         require(any(matches_station(s)
                     and s["url"] in catalogue_urls and s.get("labels") == approved_labels
@@ -213,15 +251,16 @@ def redirect_target(url):
     raise ValueError("Expected a channel redirect")
 
 def hls(url,key):
-    if key in (NICKTOONS, NINETIES_KIDS):
+    if key == NICKTOONS or key in PLUTO_FEEDS:
         # The player receives a session URL. Never log it or put it in the public M3U.
         target = urllib.parse.urlsplit(redirect_target(url))
         if key == NICKTOONS:
             approved = target.netloc == "dai.google.com" and re.fullmatch(
                 r"/linear/hls/pb/event/WZDgqUlxRRyUAa96o_L1Sg/stream/[\w:-]+/master\.m3u8", target.path)
         else:
+            channel_id = PLUTO_FEEDS[key].channel_id
             approved = (target.netloc == "ipv4.pluto.tv" and
-                        target.path == f"/api/tn/video/playout/v2/stitch/hls/channel/{PLUTO_KIDS_ID}/master.m3u8")
+                        target.path == f"/api/tn/video/playout/v2/stitch/hls/channel/{channel_id}/master.m3u8")
         require(target.scheme == "https" and approved, "Unexpected playback destination: " + key)
         return
     manifest = fetch(url).decode("utf-8-sig")
@@ -404,13 +443,14 @@ def upcoming(shows, now, station):
         result.append(show)
     return result
 
-def pluto_kids(now):
+def pluto_listings(station, now):
+    feed = PLUTO_FEEDS[station]
     start = now.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0)
     stop = start + dt.timedelta(days=2)
-    url = (f"https://api.pluto.tv/v2/channels/{PLUTO_KIDS_ID}"
+    url = (f"https://api.pluto.tv/v2/channels/{feed.channel_id}"
            f"?start={start:%Y-%m-%dT%H:00:00.000Z}&stop={stop:%Y-%m-%dT%H:00:00.000Z}")
     data = json.loads(fetch(url, 1500000))
-    require(data["_id"] == PLUTO_KIDS_ID and data["name"] == "90's Kids", "Wrong Pluto channel")
+    require(data["_id"] == feed.channel_id and data["name"] == feed.name, "Wrong Pluto channel")
     shows = []
     for item in data["timelines"]:
         title = item["title"].strip()
@@ -419,20 +459,68 @@ def pluto_kids(now):
         start = dt.datetime.fromisoformat(item["start"])
         stop = dt.datetime.fromisoformat(item["stop"])
         require(title and start.tzinfo and stop.tzinfo and start < stop, "Invalid Pluto programme")
-        subtitle = ((item.get("episode") or {}).get("name") or "").strip()
+        episode = item.get("episode") or {}
+        subtitle = (episode.get("name") or "").strip()
+        if station == MTV_CLASSIC:
+            subtitle = (episode.get("description") or "").strip() or subtitle
         shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title,
                                subtitle if subtitle not in title else ""))
     return shows
 
-def retro_kids_listings(station, now):
-    require(station in (NICKTOONS, NINETIES_KIDS), "Unknown kids' station")
+def bein_listings(now):
+    hour = now.astimezone(dt.UTC).replace(minute=0, second=0, microsecond=0)
+    query = urllib.parse.urlencode({
+        "channelIds": BEIN_CHANNEL_ID,
+        "endAfter": hour.strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+        "startBefore": (hour + dt.timedelta(days=3)).strftime("%Y-%m-%dT%H:%M:%S.000Z"),
+    })
+    request = http.Request("https://www.beinsports.com/api/opta/tv-event?" + query,
+                           headers={"User-Agent": "SmallScreenTV/1.0 (guide lookup)"})
+    shows = []
+    for item in json.loads(fetch(request, 1500000))["rows"]:
+        require(item["channelId"] == BEIN_CHANNEL_ID and item["channel"]["name"] == "beIN SPORTS XTRA",
+                "Wrong beIN channel")
+        start = dt.datetime.fromisoformat(item["startDate"])
+        stop = dt.datetime.fromisoformat(item["endDate"])
+        title = item["title"].strip()
+        subtitle = (item.get("description") or "").strip()
+        require(start.tzinfo and stop.tzinfo and start < stop and title, "Invalid beIN programme")
+        shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title,
+                               subtitle if subtitle != title else ""))
+    return sorted(shows)
+
+GUIDE_ERRORS = (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError)
+
+def robot_wars_listings(now):
+    shows = []
+    for url, channel in ROBOT_GUIDES:
+        try:
+            schedule = platform_listings(fetch(url, 4000000), channel, "Robot Wars by Mech+")
+            slots = upcoming(schedule, now, ROBOT_WARS)
+        except GUIDE_ERRORS as exc:
+            print(f"Robot Wars listings unavailable for {channel} ({type(exc).__name__}).")
+            continue
+        # Plex names the episodes. Samsung covers gaps in the same UK broadcast.
+        for slot in slots:
+            if not any(p.start < slot.stop and slot.start < p.stop for p in shows):
+                shows.append(slot)
+    return sorted(shows)
+
+EXTRA_GUIDES = (*PLUTO_FEEDS, NICKTOONS, BEIN, ROBOT_WARS)
+
+def extra_listings(station, now):
+    require(station in EXTRA_GUIDES, "Unknown station")
     try:
-        if station == NICKTOONS:
+        if station == ROBOT_WARS:
+            return robot_wars_listings(now)
+        if station == BEIN:
+            shows = bein_listings(now)
+        elif station == NICKTOONS:
             shows = platform_listings(fetch(SYDNEY_GUIDE, 4000000), "mjh-10-nicktoons-90s", "NickToons 90s")
         else:
-            shows = pluto_kids(now)
+            shows = pluto_listings(station, now)
         return upcoming(shows, now, station)
-    except (OSError, EOFError, ValueError, KeyError, TypeError, AttributeError, ET.ParseError) as exc:
+    except GUIDE_ERRORS as exc:
         print(f"{station} listings unavailable ({type(exc).__name__}). Keeping the channel without listings.")
         return []
 
@@ -514,8 +602,8 @@ def playlists(rows):
     combined = [r for group in GROUPS for r in rows if r["group"] == group]
     outputs = {"index": combined}
     for group in GROUPS:
-        if group == "kids":
-            members = [r for r in combined if group_label(r) == "Kids"]
+        if group in ("kids", "general"):
+            members = [r for r in combined if group_label(r) == group.capitalize()]
         else:
             members = [r for r in combined if r["group"] == group]
         if members:
@@ -523,7 +611,7 @@ def playlists(rows):
     return outputs
 
 def playlist_text(name, rows):
-    lines = [guide_header() if name in ("index", "bbc", "bc", "kids", "music") else "#EXTM3U"]
+    lines = [guide_header() if name in ("index", "bbc", "bc", "kids", "music", "general") else "#EXTM3U"]
     for row in rows:
         logo = row.get("logo")
         if logo:
@@ -585,8 +673,8 @@ def validate(folder,rows):
     live = {r["id"] for r in rows if r["group"] != "family" and r["id"] != CBC_KIDS}
     for station in live:
         blocks = [p for p in programmes if p.get("channel")==station]
-        minimum = 0 if station in RAKUTEN_FEEDS or station in NZ_MUSIC else {
-            SAV: 23, KN: 14, LEGO: 0, NICKTOONS: 0, NINETIES_KIDS: 0}.get(station, 2)
+        minimum = 0 if station in RAKUTEN_FEEDS or station in NZ_MUSIC or station in EXTRA_GUIDES else {
+            SAV: 23, KN: 14, LEGO: 0}.get(station, 2)
         require(len(blocks) >= minimum and all(a.get("stop")<=b.get("start") for a,b in zip(blocks,blocks[1:])),
                 f"Missing or overlapping schedule for {station}")
     for p in programmes:
@@ -618,9 +706,9 @@ def main():
         for station in RAKUTEN_FEEDS:
             if station in enabled:
                 guides[station] = pool.submit(music_listings, station, now)
-        for station in (NICKTOONS, NINETIES_KIDS):
+        for station in EXTRA_GUIDES:
             if station in enabled:
-                guides[station] = pool.submit(retro_kids_listings, station, now)
+                guides[station] = pool.submit(extra_listings, station, now)
         if CBC in enabled:
             guides[CBC] = pool.submit(cbc_listings, now)
         if PBS_KIDS in enabled:
