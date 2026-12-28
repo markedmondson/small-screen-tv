@@ -347,6 +347,9 @@ class KidsTests(unittest.TestCase):
             stream = dict(channel=channel, feed=feed, url=row["url"], labels=[])
             if key == b.CBC_KIDS:
                 stream.update(channel=None, feed=None, title="CBC Kids Channel", labels=["Geo-blocked"])
+            if key == b.NICKTOONS:
+                stream.update(labels=["Geo-blocked"], user_agent=b.NICKTOONS_AGENT)
+                self.assertNotIn(b.NICKTOONS_AGENT, b.playlist_text("kids", self.kids))
             with self.subTest(key=key), patch.object(b, "hls") as probe:
                 b.check(row, [stream])
                 probe.assert_called_once_with(row["url"], key)
@@ -362,6 +365,53 @@ class KidsTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     b.check(dict(row, url=other), [dict(stream, url=other)])
                 probe.assert_not_called()
+
+    def test_kids_redirects_are_station_specific_and_never_published(self):
+        destinations = {
+            b.NICKTOONS: "https://dai.google.com/linear/hls/pb/event/WZDgqUlxRRyUAa96o_L1Sg/stream/abc:1/master.m3u8",
+            b.NINETIES_KIDS: f"https://ipv4.pluto.tv/api/tn/video/playout/v2/stitch/hls/channel/{b.PLUTO_KIDS_ID}/master.m3u8",
+        }
+        for key, dest in destinations.items():
+            url = b.KIDS_STREAMS[key]
+            redirect = b.http.HTTPError(url, 302, "", {"Location": dest + "?session=temporary"}, None)
+            with self.subTest(key=key), patch.object(b, "fetch", side_effect=redirect) as get:
+                b.hls(url, key)
+                get.assert_called_once_with(url)
+                self.assertNotIn("session", b.playlist_text("kids", self.kids))
+            for bad in (dest.replace("https:", "http:"), dest.replace("/master", "/other/master"),
+                        dest.replace("https://", "https://example.org/")):
+                with patch.object(b, "redirect_target", return_value=bad), self.assertRaises(ValueError):
+                    b.hls(url, key)
+
+    def test_pluto_uses_the_right_feed_and_omits_filler(self):
+        now = b.dt.datetime(2026,12,28,6,30,tzinfo=b.dt.UTC)
+        slot = dict(start="2026-12-28T06:24:00Z", stop="2026-12-28T06:53:00Z",
+                    title="Hey Arnold!", episode={"name": "Dangerous Lumber"})
+        data = dict(_id=b.PLUTO_KIDS_ID, name="90's Kids", timelines=[slot, dict(slot, title="90's Kids")])
+        with patch.object(b, "fetch", return_value=json.dumps(data)) as get:
+            shows = b.retro_kids_listings(b.NINETIES_KIDS, now)
+            self.assertIn("/channels/6452c814939a590008567a3b?", get.call_args.args[0])
+            self.assertEqual([(p.title,p.subtitle) for p in shows], [("Hey Arnold!", "Dangerous Lumber")])
+            self.assertEqual(b.retro_kids_listings(b.NINETIES_KIDS, now + b.dt.timedelta(hours=1)), [])
+        for change in (dict(_id="other"), dict(name="90s Kids TV 2"), dict(timelines=[slot, slot])):
+            with patch.object(b, "fetch", return_value=json.dumps(dict(data, **change))):
+                self.assertEqual(b.retro_kids_listings(b.NINETIES_KIDS, now), [])
+
+    def test_nicktoons_trims_only_subminute_rounding_at_a_programme_boundary(self):
+        now = b.dt.datetime(2026,12,28,13,tzinfo=b.dt.UTC)
+        xml = """<tv><channel id="mjh-10-nicktoons-90s"><display-name>NickToons 90s</display-name></channel>
+          <programme channel="mjh-10-nicktoons-90s" start="20261228124927 +0000" stop="20261228131727 +0000">
+            <title>The Fairly Odd Parents</title></programme>
+          <programme channel="mjh-10-nicktoons-90s" start="20261228131700 +0000" stop="20261228134500 +0000">
+            <title>Hey Arnold!</title></programme></tv>"""
+        with patch.object(b, "fetch", return_value=gzip.compress(xml.encode())):
+            shows = b.retro_kids_listings(b.NICKTOONS, now)
+            self.assertEqual(shows[0].stop, shows[1].start)
+            self.assertEqual(b.stamp(shows[1].start), "20261228131700 +0000")
+            self.assertEqual(b.retro_kids_listings(b.NICKTOONS, shows[1].start), shows[1:])
+        for bad in (xml.replace("131727", "131900"), xml.replace("NickToons 90s", "NickToons")):
+            with patch.object(b, "fetch", return_value=gzip.compress(bad.encode())):
+                self.assertEqual(b.retro_kids_listings(b.NICKTOONS, now), [])
 
     def test_kids_and_bbc_can_share_entries_without_duplicates_or_guide_mixups(self):
         rows = [r for r in self.rows if r["group"] in ("kids","bbc")]
@@ -449,6 +499,8 @@ class MusicTests(unittest.TestCase):
         for row in self.music:
             self.assertNotIn(row, lists.get("kids", []))
             self.assertNotIn(row, lists.get("bbc", []))
+            if row["id"] in b.NZ_MUSIC:
+                continue
             channel, feed = row["id"].split("@")
             stream = dict(channel=channel, feed=feed, url=row["url"], labels=[])
             with self.subTest(channel=channel), patch.object(b, "hls") as probe:
@@ -464,6 +516,43 @@ class MusicTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     b.check(dict(row, group="kids"), [stream])
                 probe.assert_not_called()
+
+    def test_new_zealand_pins_must_match_the_public_channel_redirect(self):
+        for row in self.music:
+            if row["id"] not in b.NZ_MUSIC:
+                continue
+            with self.subTest(key=row["id"]), patch.object(b, "hls") as probe:
+                with patch.object(b, "redirect_target", return_value=row["url"]):
+                    b.check(row, [])
+                    probe.assert_called_once_with(row["url"], row["id"])
+                    probe.reset_mock()
+                    for change in (dict(group="kids"), dict(name="Other"), dict(url=row["url"]+"?token=fake")):
+                        with self.assertRaises(ValueError):
+                            b.check(dict(row, **change), [])
+                with patch.object(b, "redirect_target", return_value="https://example.org/other.m3u8"):
+                    with self.assertRaises(ValueError):
+                        b.check(row, [])
+                probe.assert_not_called()
+
+    def test_nz_guide_matches_both_sky_numbers_and_names_in_one_download(self):
+        now = b.dt.datetime(2026,12,28,6,30,tzinfo=b.dt.UTC)
+        xml = """<tv>
+          <channel id="sky.25"><display-name>Juice TV</display-name><display-name>25</display-name></channel>
+          <channel id="sky.26"><display-name>J2</display-name></channel>
+          <programme channel="sky.26" start="20261228190000 +1300" stop="20261229000000 +1300">
+            <title>The Night Shift</title></programme>
+          <programme channel="sky.25" start="20261228060000 +0000" stop="20261228070000 +0000">
+            <title>Mood = Rockin'</title></programme></tv>"""
+        with patch.object(b, "fetch", return_value=gzip.compress(xml.encode())) as get:
+            schedules = b.nz_listings(b.NZ_MUSIC, now)
+            get.assert_called_once()
+            self.assertEqual(schedules["J2.nz@Mood"][0].title, "The Night Shift")
+            self.assertEqual(schedules["JuiceTV.nz@Mood"][0].title, "Mood = Rockin'")
+            self.assertEqual(b.stamp(schedules["J2.nz@Mood"][0].start), "20261228060000 +0000")
+        with patch.object(b, "fetch", return_value=gzip.compress(xml.replace("J2", "Other").encode())):
+            self.assertEqual(set(b.nz_listings(b.NZ_MUSIC, now)), {"JuiceTV.nz@Mood"})
+        with patch.object(b, "fetch", side_effect=OSError):
+            self.assertEqual(b.nz_listings(b.NZ_MUSIC, now), {})
 
     def test_music_playlists_and_icons_survive_a_guide_outage(self):
         if not self.music:

@@ -135,6 +135,42 @@
     "logo": "https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/PBS_Kids_logo_%282022%29.svg/500px-PBS_Kids_logo_%282022%29.svg.png"
   },
   {
+    "group": "kids",
+    "id": "NickToons90s.au@AU",
+    "name": "NickToons 90s",
+    "url": "https://i.mjh.nz/.r/10-nicktoons-90s.m3u8",
+    "evidence": "https://www.paramountanz.com.au/news/50-pluto-tv-fast-channels-now-available-on-10-play/",
+    "enabled": true,
+    "logo": "https://10.com.au/ip/s3/2024/06/07/a1aaf63737e7d2076759dd850b58471a-1319376.png"
+  },
+  {
+    "group": "kids",
+    "id": "90sKids.us@SD",
+    "name": "90's Kids",
+    "url": "https://jmp2.uk/plu-6452c814939a590008567a3b.m3u8",
+    "evidence": "https://pluto.tv/us/watch/live-tv/30685/",
+    "enabled": true,
+    "logo": "https://images.pluto.tv/channels/6452c814939a590008567a3b/colorLogoPNG_1731836283044.png"
+  },
+  {
+    "group": "music",
+    "id": "J2.nz@Mood",
+    "name": "J2",
+    "url": "https://gizmo2.cloudserver.nz/hls/J2.m3u8",
+    "evidence": "https://www.juicetv.live/how-to-watch",
+    "enabled": true,
+    "logo": "https://gizmeon-vod.lg.mncdn.com/thumbnails/fastchannel/1762940270646.png"
+  },
+  {
+    "group": "music",
+    "id": "JuiceTV.nz@Mood",
+    "name": "Juice TV",
+    "url": "https://gizmo2.cloudserver.nz/hls/Juice.m3u8",
+    "evidence": "https://www.juicetv.live/how-to-watch",
+    "enabled": true,
+    "logo": "https://gizmeon-vod.lg.mncdn.com/thumbnails/fastchannel/1744244355255.png"
+  },
+  {
     "group": "music",
     "id": "Now70s.uk@SD",
     "name": "That's 70s (NOW 70s)",
