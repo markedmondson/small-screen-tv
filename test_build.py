@@ -1,3 +1,4 @@
+import gzip
 import json
 import tempfile
 import unittest
@@ -12,7 +13,7 @@ class Tests(unittest.TestCase):
         self.folder = Path(tmp.name)
         self.rows = [dict(id=b.SAV,name="Example",group="together",url="https://example.org/live")]
         self.s = [(b.dt.datetime(2026,1,1,tzinfo=b.dt.timezone.utc)+b.dt.timedelta(hours=i),"A & B") for i in range(25)]
-        b.render(self.folder,self.rows,self.s)
+        b.render(self.folder,self.rows,{b.SAV: b.from_starts(self.s)})
 
     def test_xml(self):
         b.validate(self.folder,self.rows)
@@ -133,8 +134,13 @@ class BBCTests(unittest.TestCase):
             probe.assert_not_called()
         with tempfile.TemporaryDirectory() as temp:
             folder=Path(temp)
-            b.render(folder,self.rows,[])
+            start = b.dt.datetime(2026,1,1,tzinfo=b.dt.UTC)
+            times = [start + b.dt.timedelta(hours=i) for i in range(3)]
+            schedules = {r["id"]: b.from_starts([(t,r["name"]) for t in times]) for r in self.rows}
+            b.render(folder,self.rows,schedules)
             b.validate(folder,self.rows)
+            self.assertEqual((folder/"bbc.m3u").read_text(), (folder/"index.m3u").read_text())
+            self.assertIn('x-tvg-url="https://', (folder/"bbc.m3u").read_text().splitlines()[0])
             self.assertEqual((folder/"bbc.m3u").read_text().count("#EXTINF:"),len(self.rows))
             self.assertIn('href="bbc.m3u"',(folder/"index.html").read_text())
             self.assertNotIn("brightcove",(folder/"bbc.m3u").read_text())
@@ -150,3 +156,80 @@ class BBCTests(unittest.TestCase):
         for url in (row["url"]+"?token=x", "https://example.org/live.m3u8"):
             with self.assertRaises(ValueError):
                 b.check(dict(row,url=url),[dict(self.catalogue[0],url=url)])
+
+    def test_bbc_guide_requires_every_enabled_live_station(self):
+        if not self.rows:
+            self.skipTest("All BBC entries removed")
+        with tempfile.TemporaryDirectory() as temp:
+            folder = Path(temp)
+            row = self.rows[0]
+            b.render(folder, [row], {})
+            with self.assertRaisesRegex(ValueError, row["id"]):
+                b.validate(folder, [row])
+            start = b.dt.datetime(2026,1,1,tzinfo=b.dt.UTC)
+            show = b.Programme(start,start+b.dt.timedelta(minutes=10),"First", "A & B")
+            overlap = b.Programme(start+b.dt.timedelta(minutes=5),start+b.dt.timedelta(minutes=20),"Second")
+            b.render(folder, [row], {row["id"]: [show,overlap]})
+            self.assertEqual(b.ET.parse(folder/"guide.xml").findtext("programme/sub-title"), "A & B")
+            with self.assertRaisesRegex(ValueError, "overlapping"):
+                b.validate(folder, [row])
+
+    def test_bbc_broadcast_times_and_identity(self):
+        day = b.dt.date(2026,7,8)
+        service = "bbc_one_london"
+        first = dict(service_id=service, scheduled_start="2026-07-08T06:00:00+01:00",
+                     scheduled_end="2026-07-08T06:15:00+01:00",
+                     episode=dict(title="Morning", subtitle="London"))
+        last = dict(service_id=service, scheduled_start="2026-07-08T18:00:00Z",
+                    scheduled_end="2026-07-09T01:00:00Z", episode=dict(title="Evening"))
+        def schedule(station=service, **changes):
+            return json.dumps(dict(schedule=dict(channel=dict(id=station),elements=[dict(first,**changes),last])))
+        with patch.object(b, "fetch", return_value=schedule()) as fetch:
+            shows = b.bbc_day(service, day)
+            self.assertEqual(fetch.call_args.args[0], "https://ibl.api.bbci.co.uk/ibl/v1/channels/bbc_one_london/schedule/2026-07-08")
+            self.assertEqual(b.stamp(shows[0].start), "20260708050000 +0000")
+            self.assertEqual(b.stamp(shows[0].stop), "20260708051500 +0000")
+            self.assertEqual(shows[0].subtitle, "London")
+            self.assertEqual(b.stamp(shows[1].stop), "20260709010000 +0000")
+        for bad in [schedule("bbc_one_wales"), schedule(service_id="cbbc"),
+                    schedule(scheduled_start="2026-07-08T06:00:00"),
+                    schedule(scheduled_end="2026-07-08T04:00:00Z"),
+                    schedule(scheduled_start="2026-07-07T06:00:00Z")]:
+            with patch.object(b, "fetch", return_value=bad), self.assertRaises(ValueError):
+                b.bbc_day(service, day)
+
+    def test_overnight_broadcast_repeated_across_days(self):
+        now = b.dt.datetime(2026,12,28,4,tzinfo=b.dt.UTC)
+        def day_schedule(service, day):
+            self.assertEqual(service, "bbc_four")
+            start = b.dt.datetime.combine(day, b.dt.time(5,30), b.dt.UTC)
+            tomorrow = start + b.dt.timedelta(days=1)
+            return [b.Programme(start, start+b.dt.timedelta(hours=13), "Off air"),
+                    b.Programme(start+b.dt.timedelta(hours=13), tomorrow, "Film"),
+                    b.Programme(tomorrow, tomorrow+b.dt.timedelta(hours=13), "Off air")]
+        with patch.object(b, "bbc_day", side_effect=day_schedule):
+            shows = b.bbc_listings("BBCFour.uk@UK", now)
+        self.assertEqual(shows[0].title, "Film")
+        self.assertLessEqual(shows[0].start, now)
+        self.assertEqual(len(shows), 8)
+        self.assertTrue(all(a.stop == c.start for a,c in zip(shows,shows[1:])))
+
+    def test_earth_uses_only_pinned_us_channel_and_removes_duplicates(self):
+        now = b.dt.datetime(2026,12,28,4,tzinfo=b.dt.UTC)
+        channel = f'<channel id="{b.ROKU_EARTH}"><display-name>BBC Earth</display-name></channel>'
+        def programme(start, stop):
+            return (f'<programme channel="{b.ROKU_EARTH}" start="{start} -0500" stop="{stop} -0500">'
+                    '<title>Wildlife</title><episode-num system="onscreen">S01E02</episode-num></programme>')
+        first = programme("20261227223000", "20261227233000")
+        future = programme("20261228233000", "20261229003000")
+        other = '<programme channel="other"><title>Unrelated channel</title></programme>'
+        data = f'<tv>{channel}{other}{first}{first}{future}</tv>'
+        with patch.object(b, "fetch", return_value=gzip.compress(data.encode())):
+            shows = b.bbc_listings(b.BBC_EARTH, now)
+        self.assertEqual(len(shows), 2)
+        self.assertEqual(b.stamp(shows[0].start), "20261228033000 +0000")
+        self.assertEqual(shows[0].episode, "S01E02")
+        for bad in (data.replace("BBC Earth","Other"), data.replace(b.ROKU_EARTH,"unknown"),
+                    data.replace(future,""), data.replace("Wildlife","BBC Earth")):
+            with patch.object(b, "fetch", return_value=gzip.compress(bad.encode())), self.assertRaises(ValueError):
+                b.bbc_listings(b.BBC_EARTH, now)

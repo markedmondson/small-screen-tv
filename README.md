@@ -4,7 +4,9 @@ For Apple TV use **index.m3u** and **guide.xml** after publishing. The combined 
 
 ## BBC playlist for Apple TV
 
-After deployment, add the printed **/bbc.m3u** URL in Plozz under Live TV → TV Sources → IPTV provider → Playlist. Use a general profile. This mixed playlist includes UK children’s and general channels and the US ad-supported BBC Earth feed. Regional restrictions and licence requirements still apply. The EPG field is optional for this list. Only the channel IDs appear in guide.xml.
+Use **index.m3u** for everything or **bbc.m3u** for just the BBC channels. Both point to the same **guide.xml**. In Plozz, enter that guide address in **EPG URL** if needed. If you already added it, select the source under **TV Sources** and choose **Refresh guide**. See [Plozz guide settings](https://docs.plozz.app/live-tv-channels/).
+
+Use a general profile. The BBC playlist includes UK children’s and general channels and the US ad-supported BBC Earth feed. Regional restrictions and licence requirements still apply.
 
 The hosted build compares each public BBC address with its saved fingerprint, original host, catalogue channel and feed, and expected labels. It never contacts BBC media servers. An HTTP 403 from another location cannot suppress a channel. The player connects directly to the broadcaster. The build has no proxy, credentials or location override. No playback was verified. Edit the enabled flags in channels.json for the hosted playlist.
 
@@ -55,6 +57,12 @@ Edit channels.json on master. Toggle enabled or remove an entry. Keep at least o
 
 Use python3 -m unittest and python3 build.py for local verification. Each live entry must match an exact channel, feed, and URL from the [iptv-org API](https://github.com/iptv-org/api). The build checks [blocked channel IDs](https://iptv-org.github.io/api/blocklist.json) across all feeds, then verifies stream labels. Only individually pinned regional sources can carry the Geo-blocked label. A BC-only access denial on the runner keeps the exact BC link previously checked. Missing or malformed blocklist data also stops the build. A missing geo-block label does not establish Canadian viewing rights. A DMCA tag triggers a warning on a reviewed broadcaster entry. Unsuitable-content flags remain blocked. No new source is discovered or added from a removal notice. An upstream removal will still prevent the exact catalogue match. Disable withdrawn stations and rerun to remove them from the published site. The selected sources are deliberately pinned. A URL change, unexpected flag, broken schedule or failed required playback check stops the entire publication and leaves the last successful Pages deployment up. A stale guide will eventually run out of listings. Review the broadcaster, usage terms, suitability and region yourself before editing the URL. New hosts and new family content require an explicit build.py review. The cap is 50. Never automatically import a new upstream entry.
 
-The XMLTV file uses only titles and times from the [Savoir schedule](https://horaire.savoir.media/) and [Knowledge Network](https://www.knowledge.ca/live). About three days per station are normalized to UTC. The last slot is omitted when there is no following start time. Knowledge Kids appears as one programming block. The checks test manifest structure and file headers only. Actual decoding and geographic access need a device in Canada.
+The XMLTV guide covers about three days per station. Times are in UTC so the player can display them in your time zone.
+
+* [BBC schedules](https://ibl.api.bbci.co.uk/ibl/v1/channels) supply start and end times, titles and available episode titles for CBeebies, CBBC, BBC One London, BBC Two England, BBC Three and BBC Four. Overnight broadcasts can appear on two adjacent days. The guide keeps each airing once and preserves the BBC’s own off-air listings.
+* BBC Earth uses the US FAST listings from the [Roku XMLTV guide](https://github.com/matthuisman/i.mjh.nz/tree/master/Roku). The build checks the station ID and name and copies only the times, titles and episode numbers. These programmes can differ from BBC Earth in Canada.
+* [Savoir média](https://horaire.savoir.media/) and [Knowledge Network](https://www.knowledge.ca/live) provide start times and titles. Their last slot is omitted when there is no following start time. Knowledge Kids appears as one programming block.
+
+The checks test schedules, manifest structure and file headers. Programme listings do not establish playback availability.
 
 Derived from [iptv-org/iptv](https://github.com/iptv-org/iptv) under the included Unlicense. [Free-TV](https://github.com/Free-TV/IPTV) inspired one stream per feed. Third-party programming remains with its rights holders.

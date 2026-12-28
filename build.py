@@ -1,8 +1,10 @@
 """Python 3.11+, no third party packages. Publish only after every check passes."""
 import concurrent.futures as futures
 import datetime as dt
+import gzip
 import hashlib
 import html
+import io
 import json
 import os
 import re
@@ -11,6 +13,7 @@ import tempfile
 import urllib.request as http
 import xml.etree.ElementTree as ET
 from pathlib import Path
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("America/Toronto")
@@ -51,6 +54,18 @@ def check_blocklist(rows, entries):
 
 BBC_PINS = {r["id"]:r for r in json.loads(Path(__file__).with_name("regional.json").read_text())
             if r["region"] in ("uk","us")}
+LONDON = ZoneInfo("Europe/London")
+BBC_SERVICES = {
+    "CBeebies.uk@SD": "cbeebies",
+    "CBBC.uk@SD": "cbbc",
+    "BBCOne.uk@London": "bbc_one_london",
+    "BBCTwo.uk@HD": "bbc_two_england",
+    "BBCThree.uk@SD": "bbc_three",
+    "BBCFour.uk@UK": "bbc_four",
+}
+BBC_EARTH = "BBCEarth.uk@US"
+ROKU_EARTH = "41a03e0853d45c06bdfdedc5d26b78d8"
+ROKU_GUIDE = "https://raw.githubusercontent.com/matthuisman/i.mjh.nz/master/Roku/all.xml.gz"
 
 def group_label(row):
     if row["group"]!="bbc":
@@ -144,34 +159,107 @@ def listings(day, page):
         slots.append((start,title))
     return slots
 
-def stamp(t):
-    return t.strftime("%Y%m%d%H%M%S +0000")
+class Programme(NamedTuple):
+    start: dt.datetime
+    stop: dt.datetime
+    title: str
+    subtitle: str = ""
+    episode: str = ""
 
-def index_text(folder):
-    # Assemble the same validated entries in the order presented in the combined playlist.
+def from_starts(slots):
+    return [Programme(start,stop,title) for (start,title),(stop,_) in zip(slots,slots[1:])]
+
+def bbc_day(service, day):
+    url = f"https://ibl.api.bbci.co.uk/ibl/v1/channels/{service}/schedule/{day}"
+    schedule = json.loads(fetch(url, 1500000))["schedule"]
+    require(schedule["channel"]["id"] == service, f"Wrong BBC schedule for {service}")
+    shows = []
+    for item in schedule["elements"]:
+        start = dt.datetime.fromisoformat(item["scheduled_start"])
+        stop = dt.datetime.fromisoformat(item["scheduled_end"])
+        episode = item["episode"]
+        title = episode["title"].strip()
+        subtitle = (episode.get("subtitle") or "").strip()
+        require(item["service_id"] == service and start.tzinfo and stop.tzinfo and title and start < stop,
+                f"Invalid broadcast on {service}")
+        shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title,
+                               subtitle if subtitle != title else ""))
+    require(2 <= len(shows) <= 240 and shows[0].start.astimezone(LONDON).date() == day,
+            f"Missing or stale BBC schedule for {service} on {day}")
+    return shows
+
+def earth_listings(data):
+    with gzip.GzipFile(fileobj=io.BytesIO(data)) as archive:
+        xml = archive.read(64000001)
+    require(len(xml) <= 64000000 and b"<!ENTITY" not in xml, "Invalid Roku guide")
+    names = []
+    shows = []
+    for _, item in ET.iterparse(io.BytesIO(xml)):
+        if item.tag == "channel" and item.get("id") == ROKU_EARTH:
+            names.append(item.findtext("display-name"))
+        if item.tag == "programme" and item.get("channel") == ROKU_EARTH:
+            start = dt.datetime.strptime(item.get("start"), "%Y%m%d%H%M%S %z")
+            stop = dt.datetime.strptime(item.get("stop"), "%Y%m%d%H%M%S %z")
+            title = item.findtext("title", "").strip()
+            number = item.findtext("episode-num[@system='onscreen']", "").strip()
+            require(title and title != "BBC Earth" and start < stop, "Invalid BBC Earth programme")
+            shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title, episode=number))
+        if item.tag in ("channel", "programme"):
+            item.clear()
+    require(names == ["BBC Earth"], "Missing or unexpected BBC Earth US feed")
+    return shows
+
+def bbc_listings(station, now):
+    if station == BBC_EARTH:
+        shows = earth_listings(fetch(ROKU_GUIDE, 8000000))
+    else:
+        service = BBC_SERVICES[station]
+        day = now.astimezone(LONDON).date()
+        shows = bbc_day(service, day)
+        # BBC broadcast days can start at 06:00, after an overnight programme has begun.
+        if shows[0].start > now:
+            shows.extend(p for p in bbc_day(service, day - dt.timedelta(days=1)) if p.stop > now)
+        for offset in (1, 2):
+            shows.extend(bbc_day(service, day + dt.timedelta(days=offset)))
+    # Adjacent guide days can both include the same overnight broadcast.
+    shows = sorted(set(shows))
+    require(any(p.start <= now < p.stop for p in shows) and shows[-1].stop >= now + dt.timedelta(days=1),
+            f"Missing or stale listings for {station}")
+    return shows
+
+def stamp(t):
+    return t.astimezone(dt.UTC).strftime("%Y%m%d%H%M%S +0000")
+
+def guide_header():
     base = os.getenv("PUBLIC_BASE_URL","https://markedmondson.github.io/small-screen-tv").rstrip("/")
     require(re.fullmatch(r"https://[a-zA-Z0-9.-]+(?:/[a-zA-Z0-9_-]+)*",base), "Invalid Pages URL")
-    parts = [f'#EXTM3U x-tvg-url="{base}/guide.xml"\n']
+    return f'#EXTM3U x-tvg-url="{base}/guide.xml"'
+
+def index_text(folder):
+    parts = [guide_header()+"\n"]
     for group in ("bbc","bc","together","family"):
         file=folder/(group+".m3u")
         if file.is_file():
             parts.append(file.read_text(encoding="utf-8").split("\n",1)[1])
     return "".join(parts)
 
-def render(folder, rows, slots, bc=()):
+def render(folder, rows, schedules):
     root = ET.Element("tv")
     for row in rows:
         ET.SubElement(ET.SubElement(root,"channel",id=row["id"]),"display-name").text = row["name"]
-    for (start,title),(stop,_) in zip(slots,slots[1:]):
-        p = ET.SubElement(root,"programme",channel=SAV,start=stamp(start),stop=stamp(stop))
-        ET.SubElement(p,"title",lang="fr").text = title
-    for (start,title),(stop,_) in zip(bc,bc[1:]):
-        p = ET.SubElement(root,"programme",channel=KN,start=stamp(start),stop=stamp(stop))
-        ET.SubElement(p,"title",lang="en").text = title
+    for station, shows in schedules.items():
+        lang = "fr" if station == SAV else "en"
+        for show in shows:
+            p = ET.SubElement(root, "programme", channel=station, start=stamp(show.start), stop=stamp(show.stop))
+            ET.SubElement(p, "title", lang=lang).text = show.title
+            if show.subtitle:
+                ET.SubElement(p, "sub-title", lang=lang).text = show.subtitle
+            if show.episode:
+                ET.SubElement(p, "episode-num", system="onscreen").text = show.episode
     ET.indent(root)
     ET.ElementTree(root).write(folder/"guide.xml", encoding="utf-8",xml_declaration=True)
     for group in GROUPS:
-        lines = ["#EXTM3U"]
+        lines = [guide_header() if group == "bbc" else "#EXTM3U"]
         for row in rows:
             if row["group"] == group:
                 lines.extend([f'#EXTINF:-1 tvg-id="{row["id"]}" group-title="{group_label(row)}",{row["name"]}',row["url"]])
@@ -182,9 +270,8 @@ def render(folder, rows, slots, bc=()):
     for group in GROUPS:
         if not (folder/(group+".m3u")).exists():
             page = re.sub('<a href="'+group+r'\.m3u">[^<]+</a>',"",page)
-    sources = [r["name"] for r in rows if r["id"] in (SAV,KN)]
-    page = page.replace("{{GUIDE}}",
-        "Programme times • "+html.escape(" and ".join(sources)) if sources else "Programme times unavailable.")
+    page = page.replace("{{GUIDE}}", "The guide covers all live channels." if any(schedules.values())
+                        else "The solar replays have no scheduled airtimes.")
     (folder/"index.html").write_text(page)
 
 def validate(folder,rows):
@@ -199,7 +286,8 @@ def validate(folder,rows):
         if file==combined:
             continue
         lines = file.read_text(encoding="utf-8").splitlines()
-        require(lines[0]=="#EXTM3U" and len(lines)%2 and len(lines)>1 and file.stat().st_size<32768,file)
+        header = guide_header() if file.stem == "bbc" else "#EXTM3U"
+        require(lines[0]==header and len(lines)%2 and len(lines)>1 and file.stat().st_size<32768,file)
         for info,url in zip(lines[1::2],lines[2::2]):
             match = re.fullmatch(r'#EXTINF:-1 tvg-id="([^"]+)" group-title="([^"]+)",(.+)',info)
             require(match and match[1] not in seen and any(
@@ -208,23 +296,27 @@ def validate(folder,rows):
             seen.add(match[1])
     xml = ET.parse(folder/"guide.xml").getroot()
     require(ids == seen == {c.get("id") for c in xml.findall("channel")}
-            and len(xml.findall("channel"))==len(ids) and xml.tag=="tv" and (folder/"guide.xml").stat().st_size<250000,"guide mismatch")
+            and len(xml.findall("channel"))==len(ids) and xml.tag=="tv" and (folder/"guide.xml").stat().st_size<500000,"guide mismatch")
     programmes = xml.findall("programme")
-    for station in ids.intersection({SAV,KN}):
+    live = {r["id"] for r in rows if r["group"] != "family"}
+    for station in live:
         blocks = [p for p in programmes if p.get("channel")==station]
-        require(len(blocks)>=(14 if station==KN else 23) and all(a.get("stop")<=b.get("start") for a,b in zip(blocks,blocks[1:])), "missing or overlapping schedule")
+        minimum = {SAV: 23, KN: 14}.get(station, 2)
+        require(len(blocks) >= minimum and all(a.get("stop")<=b.get("start") for a,b in zip(blocks,blocks[1:])),
+                f"Missing or overlapping schedule for {station}")
     for p in programmes:
-        require(p.get("channel") in ids and p.findtext("title") and p.get("start")<p.get("stop"),"bad programme")
+        require(p.get("channel") in live and p.findtext("title") and p.get("start")<p.get("stop"),"bad programme")
     print(len(ids),"entries,", len(programmes),"guide listings")
 
 def main():
     rows = [r for r in json.loads(Path("channels.json").read_text()) if r.get("enabled",True)]
-    day = dt.datetime.now(ZONE).date()
+    now = dt.datetime.now(dt.UTC)
+    day = now.astimezone(ZONE).date()
     with futures.ThreadPoolExecutor(6) as pool:
         pages = [pool.submit(fetch,"https://horaire.savoir.media/"+suffix,1500000)
                  for suffix in ("","1","2")] if any(r["id"]==SAV for r in rows) else []
         # Use the local date in BC. Parse the published UTC offsets for each slot.
-        bcday = dt.datetime.now(ZoneInfo("America/Vancouver")).date()
+        bcday = now.astimezone(ZoneInfo("America/Vancouver")).date()
         dates = [bcday+dt.timedelta(days=n) for n in range(3)]
         local_pages = [(d,pool.submit(fetch,f"https://www.knowledge.ca/live?date={d}&full=1",2000000))
                        for d in dates] if any(r["id"]==KN for r in rows) else []
@@ -234,11 +326,14 @@ def main():
             catalogue = json.loads(fetch("https://iptv-org.github.io/api/streams.json",12000000))
             check_blocklist(rows, json.loads(blocked.result()))
         list(pool.map(lambda r:check(r,catalogue), rows))
+        bbc = {r["id"]: pool.submit(bbc_listings, r["id"], now) for r in rows if r["group"] == "bbc"}
         slots = [s for i,f in enumerate(pages) for s in listings(day+dt.timedelta(days=i),f.result().decode())]
         bc = [slot for d,f in local_pages for slot in knowledge(d,f.result().decode())]
+        schedules = {SAV: from_starts(slots), KN: from_starts(bc)}
+        schedules.update({station: task.result() for station, task in bbc.items()})
     with tempfile.TemporaryDirectory(dir=".") as tmp:
         stage = Path(tmp)
-        render(stage,rows,slots,bc)
+        render(stage,rows,schedules)
         validate(stage,rows)
         if Path("site").exists():
             require(not Path("site").is_symlink() and all(p.is_file() and p.name in {"index.html","index.m3u","guide.xml",*(g+".m3u" for g in GROUPS)} for p in Path("site").iterdir()), "site contains other files")
