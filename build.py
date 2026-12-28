@@ -17,11 +17,17 @@ from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 ZONE = ZoneInfo("America/Toronto")
+VANCOUVER = ZoneInfo("America/Vancouver")
 SAV = "Savoirmedia.ca@CFTUDT"
 KN = "KnowledgeNetwork.ca@SD"
 KN_URL = "https://d1wal6k3d7ssin.cloudfront.net/out/v1/ea91db0906c847a4931b46a9ec36e77b/index.m3u8"
+CBC = "CBCTelevision.ca@CBUTDT"
+CBC_PAGE = "https://gem.cbc.ca/channel/cbc-tv-british-columbia"
+CBC_URL = "https://cbcrclinear-tor2.akamaized.net/hls/live/20000041/CBCRCLINEAR_TOR_PTV/master_3000.m3u8"
+CBC_OLD_URL = "https://cbcrclinear-tor.akamaized.net/hls/live/2042768/CBCRCLINEAR_TOR_14/master5.m3u8"
+BC_STREAMS = {KN: KN_URL, CBC: CBC_URL}
 GROUPS = {"bbc":"BBC", "bc":"British Columbia • Watch together", "family":"Science • replay", "together":"Watch together"}
-HOSTS = {"sdo.gsfc.nasa.gov", "hls.savoir.media", "d1wal6k3d7ssin.cloudfront.net"}
+HOSTS = {"sdo.gsfc.nasa.gov", "hls.savoir.media", *(url.split("/")[2] for url in BC_STREAMS.values())}
 MONTHS = "janvier février mars avril mai juin juillet août septembre octobre novembre décembre".split()
 
 def require(ok, reason):
@@ -101,21 +107,26 @@ def check(row, catalogue):
         require(re.fullmatch(r'https://sdo\.gsfc\.nasa\.gov/assets/img/latest/mpeg/latest_1024_(HMII|0171)\.mp4',url),key)
         require(fetch(url,64,True)[4:8] == b"ftyp",key)
     else:
-        if key == KN:
-            require(row["group"]=="bc" and url==KN_URL,key)
+        if key in BC_STREAMS:
+            require(row["group"]=="bc" and url==BC_STREAMS[key],key)
         else:
             require(row["group"]=="together" and key==SAV and url.startswith("https://hls.savoir.media/"),key)
-        approved_labels = ["Geo-blocked"] if key == KN else []
+        catalogue_urls = {url}
+        if key == CBC:
+            require(row["evidence"] == CBC_PAGE, key)
+            # The catalogue still identifies CBUT with its retired address. Never play that URL.
+            catalogue_urls.add(CBC_OLD_URL)
+        approved_labels = ["Geo-blocked"] if key in BC_STREAMS else []
         require(any(s["channel"] == key.split("@")[0] and s["feed"] == key.split("@")[1]
-                    and s["url"] == url and s.get("labels") == approved_labels
+                    and s["url"] in catalogue_urls and s.get("labels") == approved_labels
                     and not any(s.get(k) for k in ("referrer","user_agent"))
                     for s in catalogue), "Pinned stream changed or flagged: "+key)
         try:
             hls(url, key)
         except http.HTTPError as exc:
-            if key != KN or exc.code not in (403,451):
+            if key not in BC_STREAMS or exc.code not in (403,451):
                 raise
-            print("Knowledge Network requires a BC playback check. Retaining the exact approved BC link.")
+            print(f"{key} requires a BC playback check. Retaining the exact approved BC link.")
 
 def hls(url,key):
     manifest = fetch(url).decode("utf-8-sig")
@@ -169,6 +180,49 @@ class Programme(NamedTuple):
 def from_starts(slots):
     return [Programme(start,stop,title) for (start,title),(stop,_) in zip(slots,slots[1:])]
 
+def cbc_day(day):
+    page = fetch(f"{CBC_PAGE}?date={day}", 1500000).decode()
+    script = re.search(r'<script id="__NEXT_DATA__" type="application/json">(.*?)</script>', page, re.S)
+    require(script, "Missing CBC schedule")
+    data = json.loads(script[1])["props"]["pageProps"]["data"]
+    schedule = data["schedule"]
+    require(data["liveId"] == 22 and data["channelName"] == "CBC British Columbia"
+            and schedule["date"] == day.isoformat() and schedule["feedType"] == "LiveLinear",
+            f"Wrong CBC Vancouver schedule for {day}")
+    shows = []
+    for item in schedule["items"]:
+        start = dt.datetime.fromisoformat(item["airDateBegin"])
+        stop = dt.datetime.fromisoformat(item["airDateEnd"])
+        title = item["showTitle"].strip()
+        subtitle = (item.get("episodeTitle") or "").strip()
+        require(start.tzinfo and stop.tzinfo and start < stop and title
+                and (not shows or shows[-1].start < start), "Invalid CBC broadcast")
+        shows.append(Programme(start.astimezone(dt.UTC), stop.astimezone(dt.UTC), title,
+                               subtitle if subtitle.casefold() != title.casefold() else ""))
+    require(2 <= len(shows) <= 240 and shows[0].start.astimezone(VANCOUVER).date() == day,
+            f"Incomplete CBC Vancouver schedule for {day}")
+    return shows
+
+def broadcast_days(now, zone, load_day):
+    day = now.astimezone(zone).date()
+    shows = load_day(day)
+    # An early refresh can fall before the start of the local broadcast day.
+    if shows[0].start > now:
+        shows.extend(p for p in load_day(day - dt.timedelta(days=1)) if p.stop > now)
+    for offset in (1, 2):
+        shows.extend(load_day(day + dt.timedelta(days=offset)))
+    return sorted(set(shows))
+
+def cbc_listings(now):
+    shows = broadcast_days(now, VANCOUVER, cbc_day)
+    # Gem sometimes reports a duration that runs into the next scheduled programme.
+    for i, following in enumerate(shows[1:]):
+        if shows[i].stop > following.start:
+            shows[i] = shows[i]._replace(stop=following.start)
+    require(any(p.start <= now < p.stop for p in shows) and shows[-1].stop >= now + dt.timedelta(days=1),
+            "Missing or stale CBC Vancouver listings")
+    return shows
+
 def bbc_day(service, day):
     url = f"https://ibl.api.bbci.co.uk/ibl/v1/channels/{service}/schedule/{day}"
     schedule = json.loads(fetch(url, 1500000))["schedule"]
@@ -211,18 +265,10 @@ def earth_listings(data):
 
 def bbc_listings(station, now):
     if station == BBC_EARTH:
-        shows = earth_listings(fetch(ROKU_GUIDE, 8000000))
+        shows = sorted(set(earth_listings(fetch(ROKU_GUIDE, 8000000))))
     else:
         service = BBC_SERVICES[station]
-        day = now.astimezone(LONDON).date()
-        shows = bbc_day(service, day)
-        # BBC broadcast days can start at 06:00, after an overnight programme has begun.
-        if shows[0].start > now:
-            shows.extend(p for p in bbc_day(service, day - dt.timedelta(days=1)) if p.stop > now)
-        for offset in (1, 2):
-            shows.extend(bbc_day(service, day + dt.timedelta(days=offset)))
-    # Adjacent guide days can both include the same overnight broadcast.
-    shows = sorted(set(shows))
+        shows = broadcast_days(now, LONDON, lambda day: bbc_day(service, day))
     require(any(p.start <= now < p.stop for p in shows) and shows[-1].stop >= now + dt.timedelta(days=1),
             f"Missing or stale listings for {station}")
     return shows
@@ -259,7 +305,7 @@ def render(folder, rows, schedules):
     ET.indent(root)
     ET.ElementTree(root).write(folder/"guide.xml", encoding="utf-8",xml_declaration=True)
     for group in GROUPS:
-        lines = [guide_header() if group == "bbc" else "#EXTM3U"]
+        lines = [guide_header() if group in ("bbc", "bc") else "#EXTM3U"]
         for row in rows:
             if row["group"] == group:
                 lines.extend([f'#EXTINF:-1 tvg-id="{row["id"]}" group-title="{group_label(row)}",{row["name"]}',row["url"]])
@@ -286,7 +332,7 @@ def validate(folder,rows):
         if file==combined:
             continue
         lines = file.read_text(encoding="utf-8").splitlines()
-        header = guide_header() if file.stem == "bbc" else "#EXTM3U"
+        header = guide_header() if file.stem in ("bbc", "bc") else "#EXTM3U"
         require(lines[0]==header and len(lines)%2 and len(lines)>1 and file.stat().st_size<32768,file)
         for info,url in zip(lines[1::2],lines[2::2]):
             match = re.fullmatch(r'#EXTINF:-1 tvg-id="([^"]+)" group-title="([^"]+)",(.+)',info)
@@ -316,7 +362,7 @@ def main():
         pages = [pool.submit(fetch,"https://horaire.savoir.media/"+suffix,1500000)
                  for suffix in ("","1","2")] if any(r["id"]==SAV for r in rows) else []
         # Use the local date in BC. Parse the published UTC offsets for each slot.
-        bcday = now.astimezone(ZoneInfo("America/Vancouver")).date()
+        bcday = now.astimezone(VANCOUVER).date()
         dates = [bcday+dt.timedelta(days=n) for n in range(3)]
         local_pages = [(d,pool.submit(fetch,f"https://www.knowledge.ca/live?date={d}&full=1",2000000))
                        for d in dates] if any(r["id"]==KN for r in rows) else []
@@ -326,11 +372,13 @@ def main():
             catalogue = json.loads(fetch("https://iptv-org.github.io/api/streams.json",12000000))
             check_blocklist(rows, json.loads(blocked.result()))
         list(pool.map(lambda r:check(r,catalogue), rows))
-        bbc = {r["id"]: pool.submit(bbc_listings, r["id"], now) for r in rows if r["group"] == "bbc"}
+        guides = {r["id"]: pool.submit(bbc_listings, r["id"], now) for r in rows if r["group"] == "bbc"}
+        if any(r["id"] == CBC for r in rows):
+            guides[CBC] = pool.submit(cbc_listings, now)
         slots = [s for i,f in enumerate(pages) for s in listings(day+dt.timedelta(days=i),f.result().decode())]
         bc = [slot for d,f in local_pages for slot in knowledge(d,f.result().decode())]
         schedules = {SAV: from_starts(slots), KN: from_starts(bc)}
-        schedules.update({station: task.result() for station, task in bbc.items()})
+        schedules.update({station: task.result() for station, task in guides.items()})
     with tempfile.TemporaryDirectory(dir=".") as tmp:
         stage = Path(tmp)
         render(stage,rows,schedules)

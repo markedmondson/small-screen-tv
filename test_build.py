@@ -233,3 +233,86 @@ class BBCTests(unittest.TestCase):
                     data.replace(future,""), data.replace("Wildlife","BBC Earth")):
             with patch.object(b, "fetch", return_value=gzip.compress(bad.encode())), self.assertRaises(ValueError):
                 b.bbc_listings(b.BBC_EARTH, now)
+
+
+class CBCTests(unittest.TestCase):
+    station = "CBCTelevision.ca@CBUTDT"
+    url = "https://cbcrclinear-tor2.akamaized.net/hls/live/20000041/CBCRCLINEAR_TOR_PTV/master_3000.m3u8"
+    row = dict(id=station, name="CBC Vancouver", group="bc", url=url,
+               evidence="https://gem.cbc.ca/channel/cbc-tv-british-columbia")
+    listed = dict(channel="CBCTelevision.ca", feed="CBUTDT", labels=["Geo-blocked"],
+                  url="https://cbcrclinear-tor.akamaized.net/hls/live/2042768/CBCRCLINEAR_TOR_14/master5.m3u8")
+
+    def test_only_reviewed_vancouver_address_and_station(self):
+        with patch.object(b, "hls") as probe:
+            b.check(self.row, [self.listed])
+            probe.assert_called_once_with(self.url, self.station)
+            b.check(self.row, [dict(self.listed, url=self.url)])
+            probe.reset_mock()
+            for changes in (dict(feed="CBLTDT"), dict(url="https://example.com/other.m3u8"),
+                            dict(user_agent="special"), dict(referrer="https://example.com/"), dict(labels=[])):
+                with self.assertRaises(ValueError):
+                    b.check(self.row, [dict(self.listed, **changes)])
+            for changes in (dict(url=self.listed["url"]), dict(url=self.url+"?token=x"),
+                            dict(group="together"), dict(evidence="https://example.com/")):
+                with self.assertRaises(ValueError):
+                    b.check(dict(self.row, **changes), [self.listed])
+            probe.assert_not_called()
+
+    def test_regional_denial_does_not_allow_broken_manifest(self):
+        for code in (403, 451, 404):
+            error = b.http.HTTPError(self.url, code, "", {}, None)
+            with patch.object(b, "fetch", side_effect=error):
+                if code == 404:
+                    with self.assertRaises(b.http.HTTPError):
+                        b.check(self.row, [self.listed])
+                else:
+                    b.check(self.row, [self.listed])
+        with patch.object(b, "fetch", return_value=b"#EXTM3U\n#EXT-X-ENDLIST\n"):
+            with self.assertRaises(ValueError):
+                b.check(self.row, [self.listed])
+
+    def page(self, day, **changes):
+        start = b.dt.datetime.combine(day, b.dt.time(12), b.dt.UTC)
+        items = []
+        for hour in range(0, 24, 2):
+            time = start + b.dt.timedelta(hours=hour)
+            end = time + b.dt.timedelta(hours=2, seconds=34 if hour==0 else 0)
+            items.append(dict(airDateBegin=time.isoformat(), airDateEnd=end.isoformat(),
+                              showTitle=" CBC News " if hour==0 else "Local",
+                              episodeTitle="A & B" if hour==0 else None))
+        data = dict(channelName="CBC British Columbia", liveId=22,
+                    schedule=dict(date=day.isoformat(),feedType="LiveLinear",items=items))
+        data.update(changes)
+        payload = json.dumps({"props":{"pageProps":{"data":data}}})
+        return f'<script id="__NEXT_DATA__" type="application/json">{payload}</script>'.encode()
+
+    def test_cbc_day_identity_and_timestamps(self):
+        day = b.dt.date(2026,12,28)
+        for page in (b"", self.page(day, liveId=1), self.page(day, channelName="CBC Toronto"),
+                     self.page(day-b.dt.timedelta(days=1)), self.page(day).replace(b"+00:00", b""),
+                     self.page(day).replace(b" CBC News ", b""), self.page(day).replace(b"T12:", b"T16:")):
+            with patch.object(b, "fetch", return_value=page), self.assertRaises(ValueError):
+                b.cbc_day(day)
+
+    def test_cbc_early_refresh_overlaps_and_guide_link(self):
+        now = b.dt.datetime(2026,12,28,10,17,tzinfo=b.dt.UTC)
+        def gem(url, cap):
+            self.assertTrue(url.startswith(self.row["evidence"]+"?date="))
+            return self.page(b.dt.date.fromisoformat(url.split("=")[1]))
+        with patch.object(b, "fetch", side_effect=gem):
+            shows = b.cbc_listings(now)
+        self.assertEqual(b.stamp(shows[0].start), "20261228100000 +0000")
+        self.assertEqual(b.stamp(shows[1].stop), "20261228140000 +0000")
+        self.assertEqual(shows[1].title, "CBC News")
+        self.assertEqual(shows[1].subtitle, "A & B")
+        self.assertTrue(all(a.stop == c.start for a,c in zip(shows,shows[1:])))
+        self.assertGreater(shows[-1].stop, now+b.dt.timedelta(days=2))
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp)
+            b.render(folder, [self.row], {self.station:shows})
+            b.validate(folder, [self.row])
+            self.assertEqual((folder/"bc.m3u").read_text(), (folder/"index.m3u").read_text())
+            root = b.ET.parse(folder/"guide.xml")
+            self.assertEqual(root.find("programme").get("channel"), self.station)
+            self.assertEqual(root.findtext("programme/sub-title"), "A & B")

@@ -1,6 +1,12 @@
 # Small Screen
 
-For Apple TV use **index.m3u** and **guide.xml** after publishing. The combined playlist includes all the public channels below, including general programming and solar replays. It is unsuitable for an unsupervised kids profile. For smaller lists, start with **together.m3u** for Savoir média. Add **bc.m3u** separately in British Columbia. Both use **guide.xml**. Keep the BC channel in a general profile because it carries drama outside the Knowledge Kids block. Each programme in guide.xml is an airing. Adding the guide alone does not add any streams.
+For Apple TV use **index.m3u** and **guide.xml** after publishing. The combined playlist includes all the public channels below, including general programming and solar replays. It is unsuitable for an unsupervised kids profile. For smaller lists, start with **together.m3u** for Savoir média. Add **bc.m3u** separately in British Columbia. Both use **guide.xml**. Keep the BC playlist in a general profile because CBC Vancouver and Knowledge Network carry news and drama alongside children’s shows. Each programme in guide.xml is an airing. Adding the guide alone does not add any streams.
+
+## CBC Vancouver on Apple TV
+
+**index.m3u** and **bc.m3u** include CBC Vancouver (CBUT-DT) with the British Columbia schedule from [CBC Gem](https://gem.cbc.ca/channel/cbc-tv-british-columbia). Both playlists point to **guide.xml**. This is the full regional station, including local news and CBC Kids programming.
+
+The Vancouver URL in iptv-org returned HTTP 404. The [community correction](https://github.com/orgs/iptv-org/discussions/1606) points to a fixed 720p address on CBC’s CDN. The build checks the station, region label and either the old or corrected catalogue address. It only publishes the corrected address. No account details or temporary playback links are stored. CBC may change or restrict this feed. In Canada, use CBC Gem with a free account if direct playback is unavailable.
 
 ## BBC playlist for Apple TV
 
@@ -8,7 +14,7 @@ Use **index.m3u** for everything or **bbc.m3u** for just the BBC channels. Both 
 
 Use a general profile. The BBC playlist includes UK children’s and general channels and the US ad-supported BBC Earth feed. Regional restrictions and licence requirements still apply.
 
-The hosted build compares each public BBC address with its saved fingerprint, original host, catalogue channel and feed, and expected labels. It never contacts BBC media servers. An HTTP 403 from another location cannot suppress a channel. The player connects directly to the broadcaster. The build has no proxy, credentials or location override. No playback was verified. Edit the enabled flags in channels.json for the hosted playlist.
+The hosted build compares each public BBC address with its saved fingerprint, original host, catalogue channel and feed, and expected labels. It never contacts BBC media servers. An HTTP 403 from another location cannot suppress a channel. The player connects directly to the broadcaster. The build has no proxy, credentials or location override. BBC playback was not verified. Edit the enabled flags in channels.json for the hosted playlist.
 
 ## Publish from a personal computer
 
@@ -30,7 +36,7 @@ After successful deployment, copy the HTTPS links printed at the end. In Plozz o
 | Playlist | Contents | Viewing notes |
 | --- | --- | --- |
 | bbc.m3u | CBeebies, CBBC, BBC One London, BBC Two, BBC Three, BBC Four, BBC Earth US | Regional playback test. Use only where authorised. |
-| bc.m3u | [Knowledge Network](https://www.knowledge.ca/live) | 720p live for BC residents. Includes Knowledge Kids and programmes for adults. |
+| bc.m3u | [Knowledge Network](https://www.knowledge.ca/live) and [CBC Vancouver](https://gem.cbc.ca/channel/cbc-tv-british-columbia) | Knowledge Network is for BC residents. Both carry children’s blocks and general programmes. |
 | together.m3u | [Savoir média](https://horaire.savoir.media/) | Québec science, society, arts and history. Preview mature subjects and choose episodes together. Listed at 360p. |
 | family.m3u | [NASA/SDO](https://sdo.gsfc.nasa.gov/gallery/copyright/) | Two silent daily solar replays, sunspots and corona. These are short movies without scheduled airtimes. Courtesy of NASA/SDO and the AIA, EVE, and HMI science teams. |
 
@@ -55,12 +61,13 @@ Use python3 regional.py followed by the applicable region code. Each list requir
 
 Edit channels.json on master. Toggle enabled or remove an entry. Keep at least one. Every change to that file runs the workflow, as does Actions → Refresh listings → Run workflow. The regular refresh runs daily at 10:17 UTC. After [60 days of inactivity](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/disable-and-enable-workflows) GitHub can disable scheduled runs. Re-enable the workflow if needed.
 
-Use python3 -m unittest and python3 build.py for local verification. Each live entry must match an exact channel, feed, and URL from the [iptv-org API](https://github.com/iptv-org/api). The build checks [blocked channel IDs](https://iptv-org.github.io/api/blocklist.json) across all feeds, then verifies stream labels. Only individually pinned regional sources can carry the Geo-blocked label. A BC-only access denial on the runner keeps the exact BC link previously checked. Missing or malformed blocklist data also stops the build. A missing geo-block label does not establish Canadian viewing rights. A DMCA tag triggers a warning on a reviewed broadcaster entry. Unsuitable-content flags remain blocked. No new source is discovered or added from a removal notice. An upstream removal will still prevent the exact catalogue match. Disable withdrawn stations and rerun to remove them from the published site. The selected sources are deliberately pinned. A URL change, unexpected flag, broken schedule or failed required playback check stops the entire publication and leaves the last successful Pages deployment up. A stale guide will eventually run out of listings. Review the broadcaster, usage terms, suitability and region yourself before editing the URL. New hosts and new family content require an explicit build.py review. The cap is 50. Never automatically import a new upstream entry.
+Use python3 -m unittest and python3 build.py for local verification. Each live entry must match an exact channel, feed and URL from the [iptv-org API](https://github.com/iptv-org/api), with the single CBC Vancouver address correction described above. The build checks [blocked channel IDs](https://iptv-org.github.io/api/blocklist.json) across all feeds, then verifies stream labels. Only individually pinned regional sources can carry the Geo-blocked label. A BC-only access denial on the runner keeps the exact BC link previously checked. Missing or malformed blocklist data also stops the build. A missing geo-block label does not establish Canadian viewing rights. A DMCA tag triggers a warning on a reviewed broadcaster entry. Unsuitable-content flags remain blocked. No new source is discovered or added from a removal notice. An upstream removal will still prevent the exact catalogue match. Disable withdrawn stations and rerun to remove them from the published site. The selected sources are deliberately pinned. A URL change, unexpected flag, broken schedule or failed required playback check stops the entire publication and leaves the last successful Pages deployment up. A stale guide will eventually run out of listings. Review the broadcaster, usage terms, suitability and region yourself before editing the URL. New hosts and new family content require an explicit build.py review. The cap is 50. Never automatically import a new upstream entry.
 
 The XMLTV guide covers about three days per station. Times are in UTC so the player can display them in your time zone.
 
 * [BBC schedules](https://ibl.api.bbci.co.uk/ibl/v1/channels) supply start and end times, titles and available episode titles for CBeebies, CBBC, BBC One London, BBC Two England, BBC Three and BBC Four. Overnight broadcasts can appear on two adjacent days. The guide keeps each airing once and preserves the BBC’s own off-air listings.
 * BBC Earth uses the US FAST listings from the [Roku XMLTV guide](https://github.com/matthuisman/i.mjh.nz/tree/master/Roku). The build checks the station ID and name and copies only the times, titles and episode numbers. These programmes can differ from BBC Earth in Canada.
+* [CBC Gem](https://gem.cbc.ca/channel/cbc-tv-british-columbia) supplies the British Columbia broadcast times, titles and episode names. When a published end time overlaps the next programme, the next start time takes precedence.
 * [Savoir média](https://horaire.savoir.media/) and [Knowledge Network](https://www.knowledge.ca/live) provide start times and titles. Their last slot is omitted when there is no following start time. Knowledge Kids appears as one programming block.
 
 The checks test schedules, manifest structure and file headers. Programme listings do not establish playback availability.
