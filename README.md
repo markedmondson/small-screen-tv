@@ -4,9 +4,11 @@ In Plozz on Apple TV, use [index.m3u](https://markedmondson.github.io/small-scre
 
 For children’s channels only, use [kids.m3u](https://markedmondson.github.io/small-screen-tv/kids.m3u) with the same guide. CBeebies and CBBC appear in both the Kids and BBC playlists. Choose the combined list or the smaller ones to avoid duplicates.
 
-## Retro music
+Cocobi Español is in the [Kids section of the watch page](https://markedmondson.github.io/small-screen-tv/#kids). On Apple TV, search for `@cocobi_es` in YouTube and choose **Live**. The channel page opens in YouTube and stays out of the Plozz playlists.
 
-Open **Music** in the combined playlist or use [music.m3u](https://markedmondson.github.io/small-screen-tv/music.m3u) on its own. The four feeds still have NOW names in iptv-org. Rakuten TV lists them as [That’s 70s](https://www.rakuten.tv/uk/live_channels/that-s-70s), [That’s 80s](https://www.rakuten.tv/uk/live_channels/that-s-80s), [That’s 90s00s](https://www.rakuten.tv/uk/live_channels/that-s-90s00s) and [That’s Rock](https://www.rakuten.tv/uk/live_channels/that-s-rock). Plozz shows both names so you can search for either. The Rock address still contains `now90s`. The 90s and 00s feed has a different address.
+## Paused music channels
+
+The four NOW feeds (That’s 70s, 80s, 90s00s and Rock) showed a fireplace on Apple TV while their stream and schedule checks continued to pass. They’re disabled in `channels.json`. The build omits the Music playlist and its listings while all four are off. Check the picture and sound before re-enabling them.
 
 ## CBC Vancouver on Apple TV
 
@@ -39,12 +41,11 @@ After successful deployment, copy the HTTPS links printed at the end. In Plozz o
 
 ## Selection
 
-Plozz groups channels by what you want to watch. **Kids** contains dedicated children’s channels. **General** includes CBC Vancouver and BBC One to Four. **Discovery** includes Knowledge Network, Savoir média, BBC Earth and the solar replays. **Music** contains the four retro video channels. The separate BBC and BC playlists keep the same addresses and station IDs. Each entry links to an image through the M3U tvg-logo attribute and its XMLTV channel icon. Plozz downloads images directly from [TV Logos](https://github.com/tv-logo/tv-logos), Wikimedia, CBC Gem, Samsung TV Plus and NASA/SDO.
+Plozz groups channels by what you want to watch. **Kids** contains dedicated children’s channels. **General** includes CBC Vancouver and BBC One to Four. **Discovery** includes Knowledge Network, Savoir média, BBC Earth and the solar replays. The separate BBC and BC playlists keep the same addresses and station IDs. Each entry links to an image through the M3U tvg-logo attribute and its XMLTV channel icon. Plozz downloads images directly from [TV Logos](https://github.com/tv-logo/tv-logos), Wikimedia, CBC Gem, Samsung TV Plus and NASA/SDO.
 
 | Playlist | Contents | Viewing notes |
 | --- | --- | --- |
 | kids.m3u | CBeebies, CBBC, [CBC Kids](https://gem.cbc.ca/channel/cbc-kids), The LEGO Channel and [PBS Kids Pacific](https://pbskids.org/videos/watch/live) | Check content, advertising and local availability. UK, Canadian and US feeds have different viewing restrictions. |
-| music.m3u | That’s 70s, 80s, 90s00s and Rock | General viewing. Availability and advertising may vary by region. |
 | bbc.m3u | CBeebies, CBBC, BBC One London, BBC Two, BBC Three, BBC Four, BBC Earth US | Regional playback test. Use only where authorised. |
 | bc.m3u | [Knowledge Network](https://www.knowledge.ca/live) and [CBC Vancouver](https://gem.cbc.ca/channel/cbc-tv-british-columbia) | Knowledge Network is for BC residents. Both carry children’s blocks and general programmes. |
 | together.m3u | [Savoir média](https://horaire.savoir.media/) | Québec science, society, arts and history. Preview mature subjects and choose episodes together. Listed at 360p. |
@@ -77,7 +78,7 @@ The XMLTV guide covers about three days for most stations. Times are in UTC so t
 
 * [Cascade PBS](https://www.cascadepbs.org/schedule/) supplies the Pacific schedule from KCTS Kids in Seattle. The build uses the broadcaster’s UTC timestamps, including when Vancouver and Seattle have different offsets.
 * [Samsung TV Plus US](https://github.com/matthuisman/i.mjh.nz/tree/master/SamsungTVPlus) supplies a few hours of LEGO listings. The daily guide omits placeholders and expired slots. If the provider has no usable titles, the channel stays available.
-* Rakuten TV supplies the music programme titles and times. Each schedule must match both the station’s URL name and numeric ID. A missing, mismatched or stale schedule leaves that station’s guide blank. The station remains in the playlist.
+* When music channels are enabled, Rakuten TV supplies their programme titles and times. Each schedule must match both the station’s URL name and numeric ID. A missing, mismatched or stale schedule leaves that station’s guide blank.
 * CBC Kids is a separate 24-hour stream. It has no verified episode schedule. The guide leaves its grid empty and keeps the local children’s block with CBC Vancouver.
 * [BBC schedules](https://ibl.api.bbci.co.uk/ibl/v1/channels) supply start and end times, titles and available episode titles for CBeebies, CBBC, BBC One London, BBC Two England, BBC Three and BBC Four. Overnight broadcasts can appear on two adjacent days. The guide keeps each airing once and preserves the BBC’s own off-air listings.
 * BBC Earth uses the US FAST listings from the [Roku XMLTV guide](https://github.com/matthuisman/i.mjh.nz/tree/master/Roku). The build checks the station ID and name and copies only the times, titles and episode numbers. These programmes can differ from BBC Earth in Canada.

@@ -26,10 +26,13 @@ class Tests(unittest.TestCase):
 
     def test_web_links_stay_out_of_playlists(self):
         page = (self.folder/"index.html").read_text()
-        playlist = (self.folder/"together.m3u").read_text()
-        for link in ("bbc.co.uk/tv/cbeebies", "youtube.com/channel/", "premierleague.com/en/video", "fubo.tv/stream/canada"):
+        rows = [r for r in json.loads(Path("channels.json").read_text()) if r.get("enabled", True)]
+        playlists = b.playlists(rows)
+        for link in ("bbc.co.uk/tv/cbeebies", "youtube.com/channel/", "youtube.com/@cocobi_es/live",
+                     "premierleague.com/en/video", "fubo.tv/stream/canada"):
             self.assertIn(link, page)
-            self.assertNotIn(link, playlist)
+            for name, members in playlists.items():
+                self.assertNotIn(link, b.playlist_text(name, members), name)
 
     def test_combined_guide_and_entries(self):
         combined = self.folder / "index.m3u"
